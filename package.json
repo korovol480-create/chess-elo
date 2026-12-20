@@ -5,6 +5,10 @@
   "dependencies": {
     "@capacitor/android": "^6.2.0",
     "@capacitor/cli": "^6.2.0",
-    "@capacitor/core": "^6.2.0"
+    "@capacitor/core": "^6.2.0",
+    "chess.js": "^1.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.21.5"
   }
 }
