@@ -5,23 +5,209 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Chess Elo</title>
   <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
       background: #262421;
-      color: #ffffff;
+      color: #fff;
       font-family: sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      height: 100vh;
+      padding: env(safe-area-inset-top) 8px 16px;
     }
-    h1 { font-size: 2rem; }
-    p { color: #81b64c; }
+    h1 { font-size: 1.3rem; margin: 14px 0 8px; }
+    #status { margin: 8px 0 12px; min-height: 1.4em; color: #81b64c; font-weight: bold; }
+    #board {
+      width: min(100vw - 16px, 480px);
+      aspect-ratio: 1;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: min(10.5vw, 50px);
+      line-height: 1;
+      user-select: none;
+    }
+    .light { background: #eeeed2; }
+    .dark { background: #769656; }
+    .last { background: #f6f669 !important; }
+    .sel { background: #bbcb2b !important; }
+    .check { background: #ff6b6b !important; }
+    .dot::after {
+      content: "";
+      position: absolute;
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.25);
+    }
+    .cap::after {
+      width: 90%;
+      height: 90%;
+      background: none;
+      border: 4px solid rgba(0, 0, 0, 0.25);
+    }
+    .w { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; }
+    .b { color: #111; text-shadow: 0 0 1px #888; }
+    .buttons { display: flex; gap: 10px; margin-top: 16px; }
+    button {
+      background: #81b64c;
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 12px 20px;
+      font-size: 1rem;
+      font-weight: bold;
+    }
+    button.grey { background: #3c3a37; }
+    #moves { margin-top: 14px; width: min(100vw - 16px, 480px); color: #bbb; font-size: 0.95rem; line-height: 1.5; }
   </style>
 </head>
 <body>
   <h1>♟ Chess Elo</h1>
-  <p>Hello! The build pipeline works.</p>
+  <div id="status"></div>
+  <div id="board"></div>
+  <div class="buttons">
+    <button id="undo" class="grey">Undo</button>
+    <button id="reset">New game</button>
+  </div>
+  <div id="moves"></div>
+
+  <script src="chess.bundle.js"></script>
+  <script>
+    const game = new ChessLib.Chess();
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const movesEl = document.getElementById('moves');
+    const GLYPH = { k: '\u265A\uFE0E', q: '\u265B\uFE0E', r: '\u265C\uFE0E', b: '\u265D\uFE0E', n: '\u265E\uFE0E', p: '\u265F\uFE0E' };
+    const FILES = 'abcdefgh';
+
+    let selected = null;
+    let legal = [];
+
+    function findKing(color) {
+      const rows = game.board();
+      for (let r = 0; r < 8; r++)
+        for (let c = 0; c < 8; c++) {
+          const p = rows[r][c];
+          if (p && p.type === 'k' && p.color === color) return p.square;
+        }
+      return null;
+    }
+
+    function render() {
+      boardEl.innerHTML = '';
+      const rows = game.board();
+      const hist = game.history({ verbose: true });
+      const last = hist.length ? hist[hist.length - 1] : null;
+      const kingInCheck = game.inCheck() ? findKing(game.turn()) : null;
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sqName = FILES[c] + (8 - r);
+          const piece = rows[r][c];
+          const el = document.createElement('div');
+          el.className = 'sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+
+          if (last && (sqName === last.from || sqName === last.to)) el.classList.add('last');
+          if (sqName === kingInCheck) el.classList.add('check');
+          if (sqName === selected) el.classList.add('sel');
+
+          const target = legal.find(m => m.to === sqName);
+          if (target) {
+            el.classList.add('dot');
+            if (piece || target.flags.includes('e')) el.classList.add('cap');
+          }
+
+          if (piece) {
+            const span = document.createElement('span');
+            span.className = piece.color;
+            span.textContent = GLYPH[piece.type];
+            el.appendChild(span);
+          }
+
+          el.addEventListener('click', () => onTap(sqName));
+          boardEl.appendChild(el);
+        }
+      }
+      updateStatus();
+      updateMoves();
+    }
+
+    function onTap(sq) {
+      if (game.isGameOver()) return;
+
+      if (selected) {
+        const move = legal.find(m => m.to === sq);
+        if (move) {
+          game.move({ from: selected, to: sq, promotion: 'q' });
+          selected = null;
+          legal = [];
+          render();
+          return;
+        }
+      }
+
+      const piece = game.get(sq);
+      if (piece && piece.color === game.turn()) {
+        selected = sq;
+        legal = game.moves({ square: sq, verbose: true });
+      } else {
+        selected = null;
+        legal = [];
+      }
+      render();
+    }
+
+    function updateStatus() {
+      const side = game.turn() === 'w' ? 'White' : 'Black';
+      if (game.isCheckmate()) {
+        statusEl.textContent = 'Checkmate! ' + (game.turn() === 'w' ? 'Black' : 'White') + ' wins.';
+      } else if (game.isStalemate()) {
+        statusEl.textContent = 'Draw by stalemate.';
+      } else if (game.isThreefoldRepetition()) {
+        statusEl.textContent = 'Draw by repetition.';
+      } else if (game.isInsufficientMaterial()) {
+        statusEl.textContent = 'Draw: not enough material.';
+      } else if (game.isDraw()) {
+        statusEl.textContent = 'Draw.';
+      } else {
+        statusEl.textContent = side + ' to move' + (game.inCheck() ? ' (check!)' : '');
+      }
+    }
+
+    function updateMoves() {
+      const h = game.history();
+      let out = '';
+      for (let i = 0; i < h.length; i += 2) {
+        out += (i / 2 + 1) + '. ' + h[i] + ' ' + (h[i + 1] || '') + '  ';
+      }
+      movesEl.textContent = out;
+    }
+
+    document.getElementById('undo').addEventListener('click', () => {
+      game.undo();
+      selected = null;
+      legal = [];
+      render();
+    });
+
+    document.getElementById('reset').addEventListener('click', () => {
+      game.reset();
+      selected = null;
+      legal = [];
+      render();
+    });
+
+    render();
+  </script>
 </body>
 </html>
