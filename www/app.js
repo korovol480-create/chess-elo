@@ -52,6 +52,9 @@ let current = { rated: false, botElo: 800 };
 function show(name) {
   $('home').classList.toggle('hidden', name !== 'home');
   $('gameScreen').classList.toggle('hidden', name !== 'game');
+  $('statsScreen').classList.toggle('hidden', name !== 'stats');
+  $('historyScreen').classList.toggle('hidden', name !== 'history');
+  window.scrollTo(0, 0);
 }
 
 function renderHome() {
@@ -80,6 +83,89 @@ function showModal(html, buttons) {
   });
   box.appendChild(wrap);
   $('overlay').classList.remove('hidden');
+}
+
+/* ================= STATISTICS ================= */
+function ratingChartSvg() {
+  const h = data.history;
+  const W = 320, H = 160, padL = 34, padR = 12, padT = 12, padB = 12;
+  const first = h[0];
+  const points = [first.rating - first.change].concat(h.map(g => g.rating));
+  const n = points.length;
+  const lo = Math.min.apply(null, points) - 5;
+  const hi = Math.max.apply(null, points) + 5;
+  const x = i => padL + (n === 1 ? 0 : (i / (n - 1)) * (W - padL - padR));
+  const y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+
+  let line = '';
+  points.forEach((v, i) => { line += x(i).toFixed(1) + ',' + y(v).toFixed(1) + ' '; });
+  const lastX = x(n - 1).toFixed(1);
+  const lastY = y(points[n - 1]).toFixed(1);
+
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
+    '<line x1="' + padL + '" y1="' + y(hi).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y(hi).toFixed(1) + '" stroke="#444" stroke-width="1"/>' +
+    '<line x1="' + padL + '" y1="' + y(lo).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y(lo).toFixed(1) + '" stroke="#444" stroke-width="1"/>' +
+    '<text x="2" y="' + (y(hi) + 4).toFixed(1) + '" fill="#999" font-size="11">' + Math.round(hi) + '</text>' +
+    '<text x="2" y="' + (y(lo) + 4).toFixed(1) + '" fill="#999" font-size="11">' + Math.round(lo) + '</text>' +
+    '<polyline points="' + line + '" fill="none" stroke="#81b64c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<circle cx="' + lastX + '" cy="' + lastY + '" r="4.5" fill="#81b64c"/>' +
+    '</svg>';
+}
+
+function renderStats() {
+  const total = data.wins + data.losses + data.draws;
+  const pct = total ? Math.round((data.wins / total) * 100) : 0;
+  let html = '<div class="grid">' +
+    '<div class="cell"><b>' + data.rating + '</b><span class="label">Current Elo</span></div>' +
+    '<div class="cell"><b>' + data.peak + '</b><span class="label">Highest Elo</span></div>' +
+    '<div class="cell"><b>' + total + '</b><span class="label">Total games</span></div>' +
+    '<div class="cell"><b>' + pct + '%</b><span class="label">Win rate</span></div>' +
+    '<div class="cell"><b class="pos">' + data.wins + '</b><span class="label">Wins</span></div>' +
+    '<div class="cell"><b class="neg">' + data.losses + '</b><span class="label">Losses</span></div>' +
+    '<div class="cell"><b>' + data.draws + '</b><span class="label">Draws</span></div>' +
+    '<div class="cell"><b>' + (data.history.length ? data.history[data.history.length - 1].moves : 0) + '</b><span class="label">Moves in last game</span></div>' +
+    '</div>';
+
+  html += '<div class="label" style="margin:0 0 6px 4px;">Rating progression</div>';
+  if (data.history.length) {
+    html += '<div class="chartwrap">' + ratingChartSvg() + '</div>';
+  } else {
+    html += '<div class="chartwrap"><div class="empty">Play a rated game to see your graph.</div></div>';
+  }
+  html += '<button id="resetAll" class="red" style="width:100%;margin-top:6px;">Reset all data</button>';
+
+  $('statsBody').innerHTML = html;
+  $('resetAll').addEventListener('click', () => {
+    showModal('<h2>Reset everything?</h2><p>Your rating, record and history will be erased. This cannot be undone.</p>', [
+      { label: 'Yes, erase all', cls: 'red', fn: () => {
+          data = defaultData();
+          saveData();
+          renderHome();
+          renderStats();
+        } },
+      { label: 'Cancel', cls: 'grey' }
+    ]);
+  });
+}
+
+function renderHistory() {
+  const body = $('historyBody');
+  if (!data.history.length) {
+    body.innerHTML = '<div class="empty">No rated games yet. Your results will appear here.</div>';
+    return;
+  }
+  let html = '';
+  data.history.slice().reverse().slice(0, 100).forEach(g => {
+    const word = g.result === 'win' ? 'Win' : g.result === 'loss' ? 'Loss' : 'Draw';
+    const cls = g.result === 'win' ? 'pos' : g.result === 'loss' ? 'neg' : '';
+    const sign = g.change > 0 ? '+' : '';
+    const date = new Date(g.t).toLocaleDateString();
+    html += '<div class="hitem">' +
+      '<div class="left"><b class="' + cls + '">' + word + '</b><span>vs Bot ' + g.botElo + ' · ' + g.moves + ' moves · ' + date + '</span></div>' +
+      '<div class="right">' + sign + g.change + '<span>' + g.rating + '</span></div>' +
+      '</div>';
+  });
+  body.innerHTML = html;
 }
 
 /* ================= ENGINE ================= */
@@ -418,6 +504,12 @@ function updateMoves() {
 /* ================= BUTTONS ================= */
 $('playRated').addEventListener('click', () => startGame(true, botForRating(data.rating)));
 $('playPractice').addEventListener('click', () => startGame(false, parseInt($('practiceElo').value, 10)));
+
+$('openStats').addEventListener('click', () => { renderStats(); show('stats'); });
+$('openHistory').addEventListener('click', () => { renderHistory(); show('history'); });
+document.querySelectorAll('.backBtn').forEach(b => {
+  b.addEventListener('click', () => { renderHome(); show('home'); });
+});
 
 $('undo').addEventListener('click', () => {
   if (busy || gameOver) return;
