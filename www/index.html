@@ -17,7 +17,17 @@
       padding: env(safe-area-inset-top) 8px 16px;
     }
     h1 { font-size: 1.3rem; margin: 14px 0 8px; }
-    #status { margin: 8px 0 12px; min-height: 1.4em; color: #81b64c; font-weight: bold; }
+    #status { margin: 6px 0 2px; min-height: 1.4em; color: #81b64c; font-weight: bold; }
+    #engine { font-size: 0.8rem; color: #888; margin-bottom: 8px; min-height: 1.2em; text-align: center; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    select {
+      background: #3c3a37;
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 1rem;
+    }
     #board {
       width: min(100vw - 16px, 480px);
       aspect-ratio: 1;
@@ -73,7 +83,23 @@
 </head>
 <body>
   <h1>♟ Chess Elo</h1>
+  <div class="row">
+    <label for="elo">Bot Elo:</label>
+    <select id="elo">
+      <option value="100">100</option>
+      <option value="200">200</option>
+      <option value="400">400</option>
+      <option value="600">600</option>
+      <option value="800" selected>800</option>
+      <option value="1000">1000</option>
+      <option value="1200">1200</option>
+      <option value="1500">1500</option>
+      <option value="1800">1800</option>
+      <option value="2000">2000+</option>
+    </select>
+  </div>
   <div id="status"></div>
+  <div id="engine">Engine: loading…</div>
   <div id="board"></div>
   <div class="buttons">
     <button id="undo" class="grey">Undo</button>
@@ -86,13 +112,174 @@
     const game = new ChessLib.Chess();
     const boardEl = document.getElementById('board');
     const statusEl = document.getElementById('status');
+    const engineEl = document.getElementById('engine');
     const movesEl = document.getElementById('moves');
+    const eloEl = document.getElementById('elo');
     const GLYPH = { k: '\u265A\uFE0E', q: '\u265B\uFE0E', r: '\u265C\uFE0E', b: '\u265D\uFE0E', n: '\u265E\uFE0E', p: '\u265F\uFE0E' };
     const FILES = 'abcdefgh';
 
     let selected = null;
     let legal = [];
+    let busy = false;          // true while the bot is thinking
+    const PLAYER = 'w';        // you are White
 
+    /* ---------------- ENGINE (Stockfish in a Web Worker) ---------------- */
+    let worker = null;
+    let listeners = [];
+
+    function onLine(line) {
+      listeners.slice().forEach(f => f(line));
+    }
+
+    function waitFor(prefix) {
+      return new Promise(resolve => {
+        const f = line => {
+          if (line.startsWith(prefix)) {
+            listeners = listeners.filter(x => x !== f);
+            resolve(line);
+          }
+        };
+        listeners.push(f);
+      });
+    }
+
+    function send(cmd) {
+      worker.postMessage(cmd);
+    }
+
+    async function initEngine() {
+      try {
+        worker = new Worker('engine.js');
+      } catch (e) {
+        engineEl.textContent = 'Engine failed to start: ' + e.message;
+        return false;
+      }
+      worker.onerror = e => {
+        engineEl.textContent = 'Engine error: ' + (e.message || 'could not load engine.js');
+      };
+      worker.onmessage = e => {
+        const line = typeof e.data === 'string' ? e.data : '';
+        if (line) onLine(line);
+      };
+
+      const timeout = ms => new Promise(res => setTimeout(() => res('timeout'), ms));
+
+      const p1 = waitFor('uciok');
+      send('uci');
+      const r1 = await Promise.race([p1, timeout(20000)]);
+      if (r1 === 'timeout') {
+        engineEl.textContent = 'Engine did not respond (timeout).';
+        return false;
+      }
+      send('setoption name MultiPV value 6');
+      const p2 = waitFor('readyok');
+      send('isready');
+      const r2 = await Promise.race([p2, timeout(20000)]);
+      if (r2 === 'timeout') {
+        engineEl.textContent = 'Engine did not become ready (timeout).';
+        return false;
+      }
+      engineEl.textContent = 'Engine: Stockfish ready (offline)';
+      return true;
+    }
+
+    const enginePromise = initEngine();
+
+    async function think(fen, depth) {
+      const infos = {};
+      const collector = line => {
+        if (!line.startsWith('info') || line.indexOf(' pv ') < 0) return;
+        const m = /depth (\d+).*? multipv (\d+) score (cp|mate) (-?\d+).*? pv (\S+)/.exec(line);
+        if (!m) return;
+        const d = parseInt(m[1], 10);
+        const k = m[2];
+        let score = parseInt(m[4], 10);
+        if (m[3] === 'mate') score = (score > 0 ? 1 : -1) * (10000 - Math.abs(score));
+        if (!infos[k] || d >= infos[k].depth) {
+          infos[k] = { depth: d, score: score, move: m[5] };
+        }
+      };
+      listeners.push(collector);
+      send('position fen ' + fen);
+      const p = waitFor('bestmove');
+      send('go depth ' + depth);
+      const bm = await p;
+      listeners = listeners.filter(x => x !== collector);
+      return { infos: infos, best: bm.split(' ')[1] };
+    }
+
+    /* ---------------- BOT STRENGTH ---------------- */
+    function depthForElo(elo) {
+      if (elo < 300) return 1;
+      if (elo < 700) return 2;
+      if (elo < 1100) return 3;
+      if (elo < 1500) return 4;
+      if (elo < 1900) return 6;
+      return 9;
+    }
+
+    function randomChanceForElo(elo) {
+      return elo < 600 ? (600 - elo) / 1500 : 0;
+    }
+
+    function temperatureForElo(elo) {
+      return Math.max(5, 600 * Math.exp(-elo / 500));
+    }
+
+    function randomLegalMove() {
+      const ms = game.moves({ verbose: true });
+      const m = ms[Math.floor(Math.random() * ms.length)];
+      return m.from + m.to + (m.promotion || '');
+    }
+
+    function chooseMove(result, elo) {
+      if (Math.random() < randomChanceForElo(elo)) return randomLegalMove();
+
+      const cands = Object.values(result.infos);
+      if (!cands.length) return result.best;
+
+      const clamp = s => Math.max(-800, Math.min(800, s));
+      const scores = cands.map(c => clamp(c.score));
+      const top = Math.max.apply(null, scores);
+      const T = temperatureForElo(elo);
+      const weights = scores.map(s => Math.exp(-(top - s) / T));
+      const total = weights.reduce((a, b) => a + b, 0);
+
+      let r = Math.random() * total;
+      for (let i = 0; i < cands.length; i++) {
+        r -= weights[i];
+        if (r <= 0) return cands[i].move;
+      }
+      return cands[0].move;
+    }
+
+    async function botTurn() {
+      busy = true;
+      render();
+      const ok = await enginePromise;
+      if (!ok) {
+        busy = false;
+        render();
+        return;
+      }
+      const elo = parseInt(eloEl.value, 10);
+      const started = Date.now();
+      const result = await think(game.fen(), depthForElo(elo));
+      const uci = chooseMove(result, elo);
+
+      const wait = 400 - (Date.now() - started);
+      if (wait > 0) await new Promise(res => setTimeout(res, wait));
+
+      game.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        promotion: uci.length > 4 ? uci[4] : undefined
+      });
+      busy = false;
+      render();
+    }
+
+    /* ---------------- BOARD ---------------- */
     function findKing(color) {
       const rows = game.board();
       for (let r = 0; r < 8; r++)
@@ -143,7 +330,7 @@
     }
 
     function onTap(sq) {
-      if (game.isGameOver()) return;
+      if (busy || game.isGameOver() || game.turn() !== PLAYER) return;
 
       if (selected) {
         const move = legal.find(m => m.to === sq);
@@ -152,6 +339,7 @@
           selected = null;
           legal = [];
           render();
+          if (!game.isGameOver()) botTurn();
           return;
         }
       }
@@ -168,7 +356,6 @@
     }
 
     function updateStatus() {
-      const side = game.turn() === 'w' ? 'White' : 'Black';
       if (game.isCheckmate()) {
         statusEl.textContent = 'Checkmate! ' + (game.turn() === 'w' ? 'Black' : 'White') + ' wins.';
       } else if (game.isStalemate()) {
@@ -179,8 +366,10 @@
         statusEl.textContent = 'Draw: not enough material.';
       } else if (game.isDraw()) {
         statusEl.textContent = 'Draw.';
+      } else if (busy) {
+        statusEl.textContent = 'Bot is thinking…';
       } else {
-        statusEl.textContent = side + ' to move' + (game.inCheck() ? ' (check!)' : '');
+        statusEl.textContent = 'Your move (White)' + (game.inCheck() ? ' – check!' : '');
       }
     }
 
@@ -194,13 +383,16 @@
     }
 
     document.getElementById('undo').addEventListener('click', () => {
+      if (busy) return;
       game.undo();
+      if (game.turn() !== PLAYER) game.undo();
       selected = null;
       legal = [];
       render();
     });
 
     document.getElementById('reset').addEventListener('click', () => {
+      if (busy) return;
       game.reset();
       selected = null;
       legal = [];
