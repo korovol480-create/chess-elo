@@ -1,5 +1,6 @@
 /* ================= SAVED DATA ================= */
 const KEY = 'chessElo.v1';
+const DKEY = 'chessElo.daily.v1';
 const BOT_LEVELS = [100, 200, 400, 600, 800, 1000, 1200, 1500, 1800, 2000];
 
 function defaultData() {
@@ -25,6 +26,52 @@ function botForRating(r) {
   return best;
 }
 
+/* ================= TIME CONTROLS ================= */
+const MIN = 60000;
+const DAY = 86400000;
+
+function tcClock(cat, catName, label, minutes, incSeconds) {
+  return { cat: cat, catName: catName, label: label, base: minutes * MIN, inc: incSeconds * 1000, daily: false };
+}
+function tcDaily(label, days) {
+  return { cat: 'daily', catName: 'Daily', label: label, daily: true, perMove: days * DAY };
+}
+
+const MODES = [
+  { id: 'bullet', name: 'Bullet', icon: '⚡', desc: 'Lightning fast, under 3 minutes',
+    tcs: [tcClock('bullet', 'Bullet', '1+0', 1, 0), tcClock('bullet', 'Bullet', '2+1', 2, 1)] },
+  { id: 'blitz', name: 'Blitz', icon: '🔥', desc: '3 to 5 minutes',
+    tcs: [tcClock('blitz', 'Blitz', '3+0', 3, 0), tcClock('blitz', 'Blitz', '3+2', 3, 2), tcClock('blitz', 'Blitz', '5+0', 5, 0)] },
+  { id: 'rapid', name: 'Rapid', icon: '⏱️', desc: '10 to 15 minutes',
+    tcs: [tcClock('rapid', 'Rapid', '10+0', 10, 0), tcClock('rapid', 'Rapid', '10+5', 10, 5), tcClock('rapid', 'Rapid', '15+10', 15, 10)] },
+  { id: 'daily', name: 'Daily', icon: '☀️', desc: 'Long time per move. Close the app and come back.',
+    tcs: [tcDaily('1 day/move', 1), tcDaily('3 days/move', 3)] }
+];
+
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function fmtClock(ms) {
+  ms = Math.max(0, ms);
+  if (ms < 10000) {
+    const s = ms / 1000;
+    return '0:' + (s < 10 ? '0' : '') + s.toFixed(1);
+  }
+  const total = Math.floor(ms / 1000);
+  const m = Math.floor(total / 60);
+  const sec = total % 60;
+  return m + ':' + (sec < 10 ? '0' : '') + sec;
+}
+
+function fmtDaily(ms) {
+  ms = Math.max(0, ms);
+  const d = Math.floor(ms / DAY);
+  const h = Math.floor((ms % DAY) / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  if (d > 0) return d + 'd ' + h + 'h';
+  if (h > 0) return h + 'h ' + m + 'm';
+  return m + 'm';
+}
+
 /* ================= ELEMENTS ================= */
 const $ = id => document.getElementById(id);
 const boardEl = $('board');
@@ -46,7 +93,33 @@ let legal = [];
 let busy = false;
 let gameOver = true;
 let gameId = 0;
-let current = { rated: false, botElo: 800 };
+let current = { rated: false, botElo: 800, tc: null };
+let clock = { w: 0, b: 0, turnStart: 0, running: false };
+let dailyDeadline = 0;
+
+/* ================= DAILY SAVE ================= */
+function saveDaily() {
+  if (!current.tc || !current.tc.daily) return;
+  try {
+    localStorage.setItem(DKEY, JSON.stringify({
+      pgn: game.pgn(),
+      rated: current.rated,
+      botElo: current.botElo,
+      tc: current.tc,
+      deadline: dailyDeadline
+    }));
+  } catch (e) {}
+}
+function loadDaily() {
+  try {
+    const s = localStorage.getItem(DKEY);
+    if (s) return JSON.parse(s);
+  } catch (e) {}
+  return null;
+}
+function clearDaily() {
+  try { localStorage.removeItem(DKEY); } catch (e) {}
+}
 
 /* ================= SCREENS ================= */
 function show(name) {
@@ -54,6 +127,7 @@ function show(name) {
   $('gameScreen').classList.toggle('hidden', name !== 'game');
   $('statsScreen').classList.toggle('hidden', name !== 'stats');
   $('historyScreen').classList.toggle('hidden', name !== 'history');
+  $('modesScreen').classList.toggle('hidden', name !== 'modes');
   window.scrollTo(0, 0);
 }
 
@@ -63,7 +137,12 @@ function renderHome() {
   $('homeW').textContent = data.wins;
   $('homeD').textContent = data.draws;
   $('homeL').textContent = data.losses;
-  $('ratedSub').textContent = 'vs Bot ' + botForRating(data.rating);
+  $('ratedSub').textContent = 'Rated vs Bot ' + botForRating(data.rating) + ' · pick a time control';
+  const d = loadDaily();
+  $('dailyCard').classList.toggle('hidden', !d);
+  if (d) {
+    $('dailyInfo').textContent = 'vs Bot ' + d.botElo + ' · ' + (d.rated ? 'Rated' : 'Practice') + ' · ' + d.tc.label;
+  }
 }
 
 function showModal(html, buttons) {
@@ -83,6 +162,64 @@ function showModal(html, buttons) {
   });
   box.appendChild(wrap);
   $('overlay').classList.remove('hidden');
+}
+
+/* ================= GAME MODES SCREEN ================= */
+function renderModes() {
+  const sel = $('oppSelect');
+  sel.options[0].text = 'Rated · Bot ' + botForRating(data.rating) + ' (matched to your Elo)';
+  const practice = sel.value !== 'rated';
+  const body = $('modesBody');
+  body.innerHTML = '';
+
+  MODES.forEach(m => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<div style="font-size:1.1rem;font-weight:bold;">' + m.icon + ' ' + m.name + '</div>' +
+                     '<div class="label" style="margin-bottom:10px;">' + m.desc + '</div>';
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.marginTop = '0';
+    m.tcs.forEach(tc => {
+      const b = document.createElement('button');
+      b.textContent = tc.label;
+      b.addEventListener('click', () => launch(tc));
+      row.appendChild(b);
+    });
+    card.appendChild(row);
+    body.appendChild(card);
+  });
+
+  if (practice) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<div style="font-size:1.1rem;font-weight:bold;">♟ No clock</div>' +
+                     '<div class="label" style="margin-bottom:10px;">Relaxed practice, no timer</div>';
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.marginTop = '0';
+    const b = document.createElement('button');
+    b.textContent = 'Play without clock';
+    b.className = 'grey';
+    b.addEventListener('click', () => launch(null));
+    row.appendChild(b);
+    card.appendChild(row);
+    body.appendChild(card);
+  }
+}
+
+function launch(tc) {
+  const sel = $('oppSelect').value;
+  const rated = sel === 'rated';
+  const botElo = rated ? botForRating(data.rating) : parseInt(sel.slice(1), 10);
+  if (tc && tc.daily && loadDaily()) {
+    showModal('<h2>Daily game in progress</h2><p>Finish or resign your current daily game before starting a new one.</p>', [
+      { label: 'Resume it', fn: resumeDaily },
+      { label: 'Cancel', cls: 'grey' }
+    ]);
+    return;
+  }
+  startGame(rated, botElo, tc);
 }
 
 /* ================= STATISTICS ================= */
@@ -112,6 +249,28 @@ function ratingChartSvg() {
     '</svg>';
 }
 
+function tcStatsHtml() {
+  const rows = {};
+  data.history.forEach(g => {
+    const k = g.tc || 'early';
+    if (!rows[k]) rows[k] = { w: 0, d: 0, l: 0 };
+    if (g.result === 'win') rows[k].w++;
+    else if (g.result === 'loss') rows[k].l++;
+    else rows[k].d++;
+  });
+  const cats = [['bullet', 'Bullet'], ['blitz', 'Blitz'], ['rapid', 'Rapid'], ['daily', 'Daily'], ['early', 'Earlier games (no clock)']];
+  let html = '<div class="label" style="margin:0 0 6px 4px;">Games by time control (rated)</div>';
+  cats.forEach(c => {
+    const r = rows[c[0]] || { w: 0, d: 0, l: 0 };
+    const n = r.w + r.d + r.l;
+    if (c[0] === 'early' && !n) return;
+    html += '<div class="hitem"><div class="left"><b>' + c[1] + '</b></div>' +
+            '<div class="right">' + n + ' game' + (n === 1 ? '' : 's') +
+            '<span>' + r.w + 'W · ' + r.d + 'D · ' + r.l + 'L</span></div></div>';
+  });
+  return html;
+}
+
 function renderStats() {
   const total = data.wins + data.losses + data.draws;
   const pct = total ? Math.round((data.wins / total) * 100) : 0;
@@ -132,7 +291,8 @@ function renderStats() {
   } else {
     html += '<div class="chartwrap"><div class="empty">Play a rated game to see your graph.</div></div>';
   }
-  html += '<button id="resetAll" class="red" style="width:100%;margin-top:6px;">Reset all data</button>';
+  html += tcStatsHtml();
+  html += '<button id="resetAll" class="red" style="width:100%;margin-top:14px;">Reset all data</button>';
 
   $('statsBody').innerHTML = html;
   $('resetAll').addEventListener('click', () => {
@@ -140,6 +300,7 @@ function renderStats() {
       { label: 'Yes, erase all', cls: 'red', fn: () => {
           data = defaultData();
           saveData();
+          clearDaily();
           renderHome();
           renderStats();
         } },
@@ -160,8 +321,9 @@ function renderHistory() {
     const cls = g.result === 'win' ? 'pos' : g.result === 'loss' ? 'neg' : '';
     const sign = g.change > 0 ? '+' : '';
     const date = new Date(g.t).toLocaleDateString();
+    const tcTxt = g.tc ? cap(g.tc) + ' ' + g.tcLabel : 'No clock';
     html += '<div class="hitem">' +
-      '<div class="left"><b class="' + cls + '">' + word + '</b><span>vs Bot ' + g.botElo + ' · ' + g.moves + ' moves · ' + date + '</span></div>' +
+      '<div class="left"><b class="' + cls + '">' + word + '</b><span>vs Bot ' + g.botElo + ' · ' + tcTxt + ' · ' + g.moves + ' moves · ' + date + '</span></div>' +
       '<div class="right">' + sign + g.change + '<span>' + g.rating + '</span></div>' +
       '</div>';
   });
@@ -223,7 +385,7 @@ async function initEngine() {
   return true;
 }
 
-async function doThink(fen, depth) {
+async function doThink(fen, depth, movetime) {
   const infos = {};
   const collector = line => {
     if (!line.startsWith('info') || line.indexOf(' pv ') < 0) return;
@@ -238,15 +400,15 @@ async function doThink(fen, depth) {
   listeners.push(collector);
   send('position fen ' + fen);
   const p = waitFor('bestmove');
-  send('go depth ' + depth);
+  send('go depth ' + depth + ' movetime ' + Math.round(movetime));
   const bm = await p;
   listeners = listeners.filter(x => x !== collector);
   return { infos: infos, best: bm.split(' ')[1] };
 }
 
 // Searches run one at a time so an old search never mixes with a new one
-function think(fen, depth) {
-  const p = searchChain.then(() => doThink(fen, depth));
+function think(fen, depth, movetime) {
+  const p = searchChain.then(() => doThink(fen, depth, movetime));
   searchChain = p.catch(() => {});
   return p;
 }
@@ -298,6 +460,15 @@ function playUci(uci) {
   }
 }
 
+function botThinkTime() {
+  const tc = current.tc;
+  if (tc && !tc.daily) {
+    const left = remaining('b');
+    return Math.max(80, Math.min(3000, left / 30 + tc.inc * 0.7));
+  }
+  return 3000;
+}
+
 async function botTurn() {
   const myId = gameId;
   busy = true;
@@ -308,241 +479,80 @@ async function botTurn() {
 
   const elo = current.botElo;
   const started = Date.now();
-  const result = await think(game.fen(), depthForElo(elo));
+  const result = await think(game.fen(), depthForElo(elo), botThinkTime());
   if (myId !== gameId) return;
   const uci = chooseMove(result, elo);
 
-  const wait = 400 - (Date.now() - started);
+  const minDelay = (current.tc && current.tc.cat === 'bullet') ? 150 : 400;
+  const wait = minDelay - (Date.now() - started);
   if (wait > 0) await new Promise(res => setTimeout(res, wait));
   if (myId !== gameId) return;
 
   playUci(uci);
+  afterMove('b');
   busy = false;
   render();
   if (game.isGameOver()) endFromBoard();
 }
 
-/* ================= GAME FLOW ================= */
-function startGame(rated, botElo) {
-  gameId++;
-  game.reset();
-  selected = null;
-  legal = [];
-  busy = false;
-  gameOver = false;
-  current = { rated: rated, botElo: botElo };
-  searchChain = searchChain.then(async () => {
-    if (await enginePromise) send('ucinewgame');
-  }).catch(() => {});
-  $('botName').textContent = 'Bot ' + botElo + (rated ? '  ·  Rated' : '  ·  Practice');
-  $('undo').classList.toggle('hidden', rated);
-  show('game');
-  render();
+/* ================= CLOCKS ================= */
+function remaining(color) {
+  let ms = clock[color];
+  if (clock.running && !gameOver && game.turn() === color) ms -= Date.now() - clock.turnStart;
+  return Math.max(0, ms);
 }
 
-function endFromBoard() {
-  if (game.isCheckmate()) {
-    finishGame(game.turn() === PLAYER ? 'loss' : 'win', 'Checkmate');
-  } else if (game.isStalemate()) {
-    finishGame('draw', 'Stalemate');
-  } else if (game.isThreefoldRepetition()) {
-    finishGame('draw', 'Threefold repetition');
-  } else if (game.isInsufficientMaterial()) {
-    finishGame('draw', 'Not enough material');
-  } else {
-    finishGame('draw', 'Draw (50-move rule)');
+function afterMove(mover) {
+  const tc = current.tc;
+  if (!tc) return;
+  if (tc.daily) {
+    if (mover === 'b') dailyDeadline = Date.now() + tc.perMove;
+    saveDaily();
+    return;
   }
+  const now = Date.now();
+  const plies = game.history().length;
+  if (clock.running) clock[mover] = clock[mover] - (now - clock.turnStart) + tc.inc;
+  clock.turnStart = now;
+  clock.running = plies >= 2;
 }
 
-function ratingChange(outcome) {
-  if (outcome === 'win') return 8 + Math.floor(Math.random() * 3);
-  if (outcome === 'loss') return -(8 + Math.floor(Math.random() * 3));
-  if (current.botElo > data.rating + 50) return 1;
-  if (current.botElo < data.rating - 50) return -1;
-  return 0;
-}
-
-function finishGame(outcome, reason) {
-  if (gameOver) return;
-  gameOver = true;
-  busy = false;
-  gameId++;
-
-  const before = data.rating;
-  let change = 0;
-  if (current.rated) {
-    data.rating = Math.max(100, before + ratingChange(outcome));
-    change = data.rating - before;
-    if (data.rating > data.peak) data.peak = data.rating;
-    if (outcome === 'win') data.wins++;
-    else if (outcome === 'loss') data.losses++;
-    else data.draws++;
-    data.history.push({
-      t: Date.now(),
-      result: outcome,
-      botElo: current.botElo,
-      change: change,
-      rating: data.rating,
-      moves: game.history().length
-    });
-    if (data.history.length > 500) data.history.shift();
-    saveData();
+function updateClocks() {
+  const tc = current.tc;
+  if (!tc) return;
+  const top = $('clockTop');
+  const bottom = $('clockBottom');
+  if (tc.daily) {
+    if (gameOver) bottom.textContent = '—';
+    else if (game.turn() === PLAYER) bottom.textContent = fmtDaily(dailyDeadline - Date.now()) + ' left';
+    else bottom.textContent = 'Bot to move';
+    bottom.classList.remove('active', 'low');
+    return;
   }
-  render();
-
-  const title = outcome === 'win' ? 'You won!' : outcome === 'loss' ? 'You lost' : 'Draw';
-  let html = '<h2>' + title + '</h2><p>' + reason + '</p>';
-  if (current.rated) {
-    const cls = change > 0 ? 'pos' : change < 0 ? 'neg' : '';
-    html += '<div class="delta">Rating: ' + before + ' → ' + data.rating +
-            ' <span class="' + cls + '">(' + (change > 0 ? '+' : '') + change + ')</span></div>';
-  } else {
-    html += '<p>Practice game – rating unchanged.</p>';
-  }
-  const again = current.rated
-    ? { label: 'Play again', fn: () => { renderHome(); startGame(true, botForRating(data.rating)); } }
-    : { label: 'Play again', fn: () => startGame(false, current.botElo) };
-  showModal(html, [
-    again,
-    { label: 'Home', cls: 'grey', fn: () => { renderHome(); show('home'); } }
-  ]);
+  const rw = remaining('w');
+  const rb = remaining('b');
+  top.textContent = fmtClock(rb);
+  bottom.textContent = fmtClock(rw);
+  const live = clock.running && !gameOver;
+  top.classList.toggle('active', live && game.turn() === 'b');
+  bottom.classList.toggle('active', live && game.turn() === 'w');
+  top.classList.toggle('low', rb < 10000);
+  bottom.classList.toggle('low', rw < 10000);
 }
 
-/* ================= BOARD ================= */
-function findKing(color) {
-  const rows = game.board();
-  for (let r = 0; r < 8; r++)
-    for (let c = 0; c < 8; c++) {
-      const p = rows[r][c];
-      if (p && p.type === 'k' && p.color === color) return p.square;
-    }
-  return null;
-}
-
-function render() {
-  boardEl.innerHTML = '';
-  const rows = game.board();
-  const hist = game.history({ verbose: true });
-  const last = hist.length ? hist[hist.length - 1] : null;
-  const kingInCheck = game.inCheck() ? findKing(game.turn()) : null;
-
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const sqName = FILES[c] + (8 - r);
-      const piece = rows[r][c];
-      const el = document.createElement('div');
-      el.className = 'sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
-
-      if (last && (sqName === last.from || sqName === last.to)) el.classList.add('last');
-      if (sqName === kingInCheck) el.classList.add('check');
-      if (sqName === selected) el.classList.add('sel');
-
-      const target = legal.find(m => m.to === sqName);
-      if (target) {
-        el.classList.add('dot');
-        if (piece || target.flags.includes('e')) el.classList.add('cap');
-      }
-      if (piece) {
-        const span = document.createElement('span');
-        span.className = piece.color;
-        span.textContent = GLYPH[piece.type];
-        el.appendChild(span);
-      }
-      el.addEventListener('click', () => onTap(sqName));
-      boardEl.appendChild(el);
-    }
-  }
-  updateStatus();
-  updateMoves();
-}
-
-function onTap(sq) {
-  if (busy || gameOver || game.turn() !== PLAYER) return;
-
-  if (selected) {
-    const move = legal.find(m => m.to === sq);
-    if (move) {
-      game.move({ from: selected, to: sq, promotion: 'q' });
-      selected = null;
-      legal = [];
-      render();
-      if (game.isGameOver()) endFromBoard();
-      else botTurn();
+setInterval(function () {
+  if (gameOver || !current.tc) return;
+  const tc = current.tc;
+  if (tc.daily) {
+    if (game.turn() === PLAYER && Date.now() > dailyDeadline) {
+      finishGame('loss', 'You ran out of time');
       return;
     }
+  } else if (clock.running) {
+    if (remaining('w') <= 0) { clock.w = 0; finishGame('loss', 'You ran out of time'); return; }
+    if (remaining('b') <= 0) { clock.b = 0; finishGame('win', 'Bot ran out of time'); return; }
   }
-  const piece = game.get(sq);
-  if (piece && piece.color === game.turn()) {
-    selected = sq;
-    legal = game.moves({ square: sq, verbose: true });
-  } else {
-    selected = null;
-    legal = [];
-  }
-  render();
-}
+  updateClocks();
+}, 100);
 
-function updateStatus() {
-  if (gameOver) {
-    statusEl.textContent = 'Game over';
-  } else if (busy) {
-    statusEl.textContent = 'Bot is thinking…';
-  } else {
-    statusEl.textContent = 'Your move (White)' + (game.inCheck() ? ' – check!' : '');
-  }
-}
-
-function updateMoves() {
-  const h = game.history();
-  let out = '';
-  for (let i = 0; i < h.length; i += 2) {
-    out += (i / 2 + 1) + '. ' + h[i] + ' ' + (h[i + 1] || '') + '  ';
-  }
-  movesEl.textContent = out;
-}
-
-/* ================= BUTTONS ================= */
-$('playRated').addEventListener('click', () => startGame(true, botForRating(data.rating)));
-$('playPractice').addEventListener('click', () => startGame(false, parseInt($('practiceElo').value, 10)));
-
-$('openStats').addEventListener('click', () => { renderStats(); show('stats'); });
-$('openHistory').addEventListener('click', () => { renderHistory(); show('history'); });
-document.querySelectorAll('.backBtn').forEach(b => {
-  b.addEventListener('click', () => { renderHome(); show('home'); });
-});
-
-$('undo').addEventListener('click', () => {
-  if (busy || gameOver) return;
-  game.undo();
-  if (game.turn() !== PLAYER && game.history().length > 0) game.undo();
-  selected = null;
-  legal = [];
-  render();
-});
-
-$('resign').addEventListener('click', () => {
-  if (gameOver) return;
-  showModal('<h2>Resign?</h2><p>' + (current.rated ? 'This counts as a loss.' : 'Practice game – no rating change.') + '</p>', [
-    { label: 'Yes, resign', cls: 'red', fn: () => finishGame('loss', 'You resigned') },
-    { label: 'Keep playing', cls: 'grey' }
-  ]);
-});
-
-$('menu').addEventListener('click', () => {
-  if (gameOver) { renderHome(); show('home'); return; }
-  if (current.rated) {
-    showModal('<h2>Leave game?</h2><p>Leaving a rated game counts as a resignation.</p>', [
-      { label: 'Resign and leave', cls: 'red', fn: () => { finishGame('loss', 'You resigned'); } },
-      { label: 'Keep playing', cls: 'grey' }
-    ]);
-  } else {
-    gameId++;
-    gameOver = true;
-    busy = false;
-    renderHome();
-    show('home');
-  }
-});
-
-renderHome();
-show('home');
+/* ================= GAME FL
