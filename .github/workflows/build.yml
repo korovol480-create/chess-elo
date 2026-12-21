@@ -26,6 +26,18 @@ jobs:
       - name: Bundle chess.js
         run: npx esbuild src/entry.js --bundle --format=iife --global-name=ChessLib --outfile=www/chess.bundle.js
 
+      - name: Add Stockfish engine
+        run: |
+          ls node_modules/stockfish
+          JS=$(find node_modules/stockfish -type f -name '*lite-single*.js' | head -n1)
+          if [ -z "$JS" ]; then JS=$(find node_modules/stockfish -type f -name '*single*.js' | head -n1); fi
+          echo "Using engine file: $JS"
+          WASM="${JS%.js}.wasm"
+          test -f "$WASM"
+          cp "$JS" www/engine.js
+          cp "$WASM" www/engine.wasm
+          ls -la www
+
       - name: Create Android project
         run: npx cap add android
 
