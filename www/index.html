@@ -48,7 +48,6 @@
     .row button { flex: 1; }
     #engineHome { font-size: 0.8rem; color: #888; text-align: center; margin-top: 8px; }
 
-    /* Stats + history */
     .topbar { display: flex; align-items: center; gap: 12px; width: min(100%, 480px); margin: 14px 0 6px; }
     .topbar h1 { margin: 0; font-size: 1.3rem; }
     .topbar button { padding: 10px 16px; }
@@ -74,7 +73,27 @@
 
     /* Game */
     #botName { font-weight: bold; margin: 10px 0 2px; }
-    #status { margin: 4px 0 10px; min-height: 1.4em; color: #81b64c; font-weight: bold; }
+    #status { margin: 4px 0 8px; min-height: 1.4em; color: #81b64c; font-weight: bold; }
+    .clockrow {
+      width: min(100vw - 16px, 480px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 6px 0;
+      font-weight: bold;
+    }
+    .clock {
+      font-variant-numeric: tabular-nums;
+      background: #312e2b;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 1.3rem;
+      font-weight: bold;
+      min-width: 90px;
+      text-align: center;
+    }
+    .clock.active { background: #4b7399; }
+    .clock.low { background: #b33b3b; }
     #board {
       width: min(100vw - 16px, 480px);
       aspect-ratio: 1;
@@ -165,32 +184,46 @@
         </div>
       </div>
 
-      <button id="playRated" class="big">Play rated game<small id="ratedSub">vs Bot 100</small></button>
+      <div id="dailyCard" class="card hidden">
+        <div style="font-weight:bold">☀️ Daily game in progress</div>
+        <div class="label" id="dailyInfo"></div>
+        <div class="row"><button id="resumeDaily">Resume</button></div>
+      </div>
+
+      <button id="openModes" class="big">Play<small id="ratedSub">Choose a game mode</small></button>
 
       <div class="row" style="margin: 14px 0;">
         <button id="openStats" class="grey">Statistics</button>
         <button id="openHistory" class="grey">Game history</button>
       </div>
-
-      <div class="card">
-        <div class="label" style="margin:0 0 10px;">Practice (unrated, undo allowed)</div>
-        <div class="row">
-          <select id="practiceElo">
-            <option value="100">Bot 100</option>
-            <option value="200">Bot 200</option>
-            <option value="400">Bot 400</option>
-            <option value="600">Bot 600</option>
-            <option value="800" selected>Bot 800</option>
-            <option value="1000">Bot 1000</option>
-            <option value="1200">Bot 1200</option>
-            <option value="1500">Bot 1500</option>
-            <option value="1800">Bot 1800</option>
-            <option value="2000">Bot 2000+</option>
-          </select>
-          <button id="playPractice" class="grey">Practice</button>
-        </div>
-      </div>
       <div id="engineHome">Script not started yet…</div>
+    </div>
+  </div>
+
+  <!-- GAME MODES -->
+  <div id="modesScreen" class="screen hidden">
+    <div class="topbar">
+      <button class="grey backBtn">← Back</button>
+      <h1>Game modes</h1>
+    </div>
+    <div class="panel">
+      <div class="card">
+        <div class="label" style="margin:0 0 10px;">Opponent</div>
+        <select id="oppSelect" style="width:100%;">
+          <option value="rated">Rated</option>
+          <option value="p100">Practice · Bot 100 (unrated)</option>
+          <option value="p200">Practice · Bot 200 (unrated)</option>
+          <option value="p400">Practice · Bot 400 (unrated)</option>
+          <option value="p600">Practice · Bot 600 (unrated)</option>
+          <option value="p800">Practice · Bot 800 (unrated)</option>
+          <option value="p1000">Practice · Bot 1000 (unrated)</option>
+          <option value="p1200">Practice · Bot 1200 (unrated)</option>
+          <option value="p1500">Practice · Bot 1500 (unrated)</option>
+          <option value="p1800">Practice · Bot 1800 (unrated)</option>
+          <option value="p2000">Practice · Bot 2000+ (unrated)</option>
+        </select>
+      </div>
+      <div id="modesBody"></div>
     </div>
   </div>
 
@@ -216,7 +249,9 @@
   <div id="gameScreen" class="screen hidden">
     <div id="botName"></div>
     <div id="status"></div>
+    <div class="clockrow"><span id="nameTop"></span><span id="clockTop" class="clock"></span></div>
     <div id="board"></div>
+    <div class="clockrow"><span id="nameBottom"></span><span id="clockBottom" class="clock"></span></div>
     <div class="buttons">
       <button id="undo" class="grey">Undo</button>
       <button id="resign" class="red">Resign</button>
