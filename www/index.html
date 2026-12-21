@@ -48,6 +48,31 @@
     .row button { flex: 1; }
     #engineHome { font-size: 0.8rem; color: #888; text-align: center; margin-top: 8px; }
 
+    /* Stats + history */
+    .topbar { display: flex; align-items: center; gap: 12px; width: min(100%, 480px); margin: 14px 0 6px; }
+    .topbar h1 { margin: 0; font-size: 1.3rem; }
+    .topbar button { padding: 10px 16px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .grid .cell { background: #312e2b; border-radius: 12px; padding: 14px 8px; text-align: center; }
+    .grid .cell b { display: block; font-size: 1.5rem; }
+    .chartwrap { background: #312e2b; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+    .chartwrap svg { width: 100%; height: auto; display: block; }
+    .empty { color: #999; text-align: center; padding: 24px 8px; }
+    .hitem {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #312e2b;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 8px;
+    }
+    .hitem .left b { display: block; font-size: 1rem; }
+    .hitem .left span { color: #999; font-size: 0.8rem; }
+    .hitem .right { text-align: right; font-weight: bold; }
+    .hitem .right span { display: block; color: #999; font-size: 0.8rem; font-weight: normal; }
+
+    /* Game */
     #botName { font-weight: bold; margin: 10px 0 2px; }
     #status { margin: 4px 0 10px; min-height: 1.4em; color: #81b64c; font-weight: bold; }
     #board {
@@ -126,6 +151,7 @@
     });
   </script>
 
+  <!-- HOME -->
   <div id="home" class="screen">
     <h1>♟ Chess Elo</h1>
     <div class="panel">
@@ -141,7 +167,12 @@
 
       <button id="playRated" class="big">Play rated game<small id="ratedSub">vs Bot 100</small></button>
 
-      <div class="card" style="margin-top:14px;">
+      <div class="row" style="margin: 14px 0;">
+        <button id="openStats" class="grey">Statistics</button>
+        <button id="openHistory" class="grey">Game history</button>
+      </div>
+
+      <div class="card">
         <div class="label" style="margin:0 0 10px;">Practice (unrated, undo allowed)</div>
         <div class="row">
           <select id="practiceElo">
@@ -163,6 +194,25 @@
     </div>
   </div>
 
+  <!-- STATISTICS -->
+  <div id="statsScreen" class="screen hidden">
+    <div class="topbar">
+      <button class="grey backBtn">← Back</button>
+      <h1>Statistics</h1>
+    </div>
+    <div class="panel" id="statsBody"></div>
+  </div>
+
+  <!-- HISTORY -->
+  <div id="historyScreen" class="screen hidden">
+    <div class="topbar">
+      <button class="grey backBtn">← Back</button>
+      <h1>Game history</h1>
+    </div>
+    <div class="panel" id="historyBody"></div>
+  </div>
+
+  <!-- GAME -->
   <div id="gameScreen" class="screen hidden">
     <div id="botName"></div>
     <div id="status"></div>
