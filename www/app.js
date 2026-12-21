@@ -1,6 +1,7 @@
 /* PART 1 OF 2 */
 const KEY = 'chessElo.v1';
 const DKEY = 'chessElo.daily.v1';
+const SKEY = 'chessElo.settings.v1';
 const BOT_LEVELS = [100, 200, 400, 600, 800, 1000, 1200, 1500, 1800, 2000];
 
 function defaultData() {
@@ -25,6 +26,40 @@ function botForRating(r) {
   }
   return best;
 }
+
+/* ===== SETTINGS ===== */
+const BOARDS = {
+  green:  ['Green',  '#eeeed2', '#769656'],
+  wood:   ['Wood',   '#f0d9b5', '#b58863'],
+  walnut: ['Walnut', '#d8b88a', '#7a4b27'],
+  blue:   ['Ocean',  '#dee3e6', '#8ca2ad'],
+  slate:  ['Slate',  '#d9d9d9', '#6f7f8f']
+};
+
+function defaultSettings() {
+  return { mode: 'dark', board: 'green', pieces: 'classic', dots: true, autoQueen: false };
+}
+function loadSettings() {
+  try {
+    const s = localStorage.getItem(SKEY);
+    if (s) return Object.assign(defaultSettings(), JSON.parse(s));
+  } catch (e) {}
+  return defaultSettings();
+}
+function saveSettings() {
+  try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) {}
+}
+let settings = loadSettings();
+
+function applySettings() {
+  const b = BOARDS[settings.board] || BOARDS.green;
+  const root = document.documentElement;
+  root.style.setProperty('--sq-light', b[1]);
+  root.style.setProperty('--sq-dark', b[2]);
+  document.body.classList.toggle('light', settings.mode === 'light');
+  document.body.setAttribute('data-pieces', settings.pieces);
+}
+applySettings();
 
 /* ===== TIME CONTROLS ===== */
 const MIN = 60000;
@@ -93,9 +128,69 @@ let legal = [];
 let busy = false;
 let gameOver = true;
 let gameId = 0;
+let lastAnimLen = 0;
 let current = { rated: false, botElo: 800, tc: null };
 let clock = { w: 0, b: 0, turnStart: 0, running: false };
 let dailyDeadline = 0;
+
+/* ===== SETTINGS SCREEN ===== */
+function fillSelect(id, pairs) {
+  const s = $(id);
+  s.innerHTML = '';
+  pairs.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p[0];
+    o.textContent = p[1];
+    s.appendChild(o);
+  });
+}
+
+function renderPreview() {
+  const el = $('preview');
+  el.innerHTML = '';
+  const cells = [['k', 'b'], ['q', 'b'], ['n', 'b'], ['p', 'b'], ['p', 'w'], ['n', 'w'], ['q', 'w'], ['k', 'w']];
+  cells.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'sq ' + (((i % 4) + Math.floor(i / 4)) % 2 === 0 ? 'light' : 'dark');
+    const s = document.createElement('span');
+    s.className = c[1];
+    s.textContent = GLYPH[c[0]];
+    d.appendChild(s);
+    el.appendChild(d);
+  });
+}
+
+function syncSettingsUi() {
+  $('setMode').value = settings.mode;
+  $('setBoard').value = settings.board;
+  $('setPieces').value = settings.pieces;
+  $('setDots').value = settings.dots ? 'yes' : 'no';
+  $('setAuto').value = settings.autoQueen ? 'yes' : 'no';
+  renderPreview();
+}
+
+function initSettingsUi() {
+  fillSelect('setMode', [['dark', 'Dark'], ['light', 'Light']]);
+  fillSelect('setBoard', Object.keys(BOARDS).map(k => [k, BOARDS[k][0]]));
+  fillSelect('setPieces', [['classic', 'Classic'], ['bold', 'Bold'], ['soft', 'Soft']]);
+  fillSelect('setDots', [['yes', 'Show'], ['no', 'Hide']]);
+  fillSelect('setAuto', [['no', 'Ask me'], ['yes', 'Always queen']]);
+  syncSettingsUi();
+  ['setMode', 'setBoard', 'setPieces', 'setDots', 'setAuto'].forEach(id => {
+    $(id).addEventListener('change', () => {
+      settings = {
+        mode: $('setMode').value,
+        board: $('setBoard').value,
+        pieces: $('setPieces').value,
+        dots: $('setDots').value === 'yes',
+        autoQueen: $('setAuto').value === 'yes'
+      };
+      saveSettings();
+      applySettings();
+      renderPreview();
+    });
+  });
+}
 
 /* ===== DAILY SAVE ===== */
 function saveDaily() {
@@ -128,6 +223,7 @@ function show(name) {
   $('statsScreen').classList.toggle('hidden', name !== 'stats');
   $('historyScreen').classList.toggle('hidden', name !== 'history');
   $('modesScreen').classList.toggle('hidden', name !== 'modes');
+  $('settingsScreen').classList.toggle('hidden', name !== 'settings');
   window.scrollTo(0, 0);
 }
 
@@ -240,8 +336,8 @@ function ratingChartSvg() {
   const lastY = y(points[n - 1]).toFixed(1);
 
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
-    '<line x1="' + padL + '" y1="' + y(hi).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y(hi).toFixed(1) + '" stroke="#444" stroke-width="1"/>' +
-    '<line x1="' + padL + '" y1="' + y(lo).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y(lo).toFixed(1) + '" stroke="#444" stroke-width="1"/>' +
+    '<line x1="' + padL + '" y1="' + y(hi).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y(hi).toFixed(1) + '" stroke="#888" stroke-width="1" opacity="0.5"/>' +
+    '<line x1="' + padL + '" y1="' + y(lo).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y(lo).toFixed(1) + '" stroke="#888" stroke-width="1" opacity="0.5"/>' +
     '<text x="2" y="' + (y(hi) + 4).toFixed(1) + '" fill="#999" font-size="11">' + Math.round(hi) + '</text>' +
     '<text x="2" y="' + (y(lo) + 4).toFixed(1) + '" fill="#999" font-size="11">' + Math.round(lo) + '</text>' +
     '<polyline points="' + line + '" fill="none" stroke="#81b64c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' +
@@ -455,8 +551,4 @@ function playUci(uci) {
     game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined });
   } catch (e) {
     const u = randomLegalUci();
-    game.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.length > 4 ? u[4] : undefined });
-  }
-}
-
-// END OF PART 1
+    game.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion:
