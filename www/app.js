@@ -1,4 +1,4 @@
-/* ================= SAVED DATA ================= */
+/* PART 1 OF 2 */
 const KEY = 'chessElo.v1';
 const DKEY = 'chessElo.daily.v1';
 const BOT_LEVELS = [100, 200, 400, 600, 800, 1000, 1200, 1500, 1800, 2000];
@@ -26,7 +26,7 @@ function botForRating(r) {
   return best;
 }
 
-/* ================= TIME CONTROLS ================= */
+/* ===== TIME CONTROLS ===== */
 const MIN = 60000;
 const DAY = 86400000;
 
@@ -38,13 +38,13 @@ function tcDaily(label, days) {
 }
 
 const MODES = [
-  { id: 'bullet', name: 'Bullet', icon: '⚡', desc: 'Lightning fast, under 3 minutes',
+  { id: 'bullet', name: 'Bullet', icon: '\u26A1', desc: 'Lightning fast, under 3 minutes',
     tcs: [tcClock('bullet', 'Bullet', '1+0', 1, 0), tcClock('bullet', 'Bullet', '2+1', 2, 1)] },
-  { id: 'blitz', name: 'Blitz', icon: '🔥', desc: '3 to 5 minutes',
+  { id: 'blitz', name: 'Blitz', icon: '\uD83D\uDD25', desc: '3 to 5 minutes',
     tcs: [tcClock('blitz', 'Blitz', '3+0', 3, 0), tcClock('blitz', 'Blitz', '3+2', 3, 2), tcClock('blitz', 'Blitz', '5+0', 5, 0)] },
-  { id: 'rapid', name: 'Rapid', icon: '⏱️', desc: '10 to 15 minutes',
+  { id: 'rapid', name: 'Rapid', icon: '\u23F1\uFE0F', desc: '10 to 15 minutes',
     tcs: [tcClock('rapid', 'Rapid', '10+0', 10, 0), tcClock('rapid', 'Rapid', '10+5', 10, 5), tcClock('rapid', 'Rapid', '15+10', 15, 10)] },
-  { id: 'daily', name: 'Daily', icon: '☀️', desc: 'Long time per move. Close the app and come back.',
+  { id: 'daily', name: 'Daily', icon: '\u2600\uFE0F', desc: 'Long time per move. Close the app and come back.',
     tcs: [tcDaily('1 day/move', 1), tcDaily('3 days/move', 3)] }
 ];
 
@@ -72,7 +72,7 @@ function fmtDaily(ms) {
   return m + 'm';
 }
 
-/* ================= ELEMENTS ================= */
+/* ===== ELEMENTS ===== */
 const $ = id => document.getElementById(id);
 const boardEl = $('board');
 const statusEl = $('status');
@@ -80,7 +80,7 @@ const movesEl = $('moves');
 const GLYPH = { k: '\u265A\uFE0E', q: '\u265B\uFE0E', r: '\u265C\uFE0E', b: '\u265D\uFE0E', n: '\u265E\uFE0E', p: '\u265F\uFE0E' };
 const FILES = 'abcdefgh';
 
-$('engineHome').textContent = 'Script started. Loading chess library…';
+$('engineHome').textContent = 'Script started. Loading chess library\u2026';
 
 if (typeof ChessLib === 'undefined') {
   throw new Error('chess.bundle.js did not load (ChessLib missing)');
@@ -97,7 +97,7 @@ let current = { rated: false, botElo: 800, tc: null };
 let clock = { w: 0, b: 0, turnStart: 0, running: false };
 let dailyDeadline = 0;
 
-/* ================= DAILY SAVE ================= */
+/* ===== DAILY SAVE ===== */
 function saveDaily() {
   if (!current.tc || !current.tc.daily) return;
   try {
@@ -121,7 +121,7 @@ function clearDaily() {
   try { localStorage.removeItem(DKEY); } catch (e) {}
 }
 
-/* ================= SCREENS ================= */
+/* ===== SCREENS ===== */
 function show(name) {
   $('home').classList.toggle('hidden', name !== 'home');
   $('gameScreen').classList.toggle('hidden', name !== 'game');
@@ -137,11 +137,11 @@ function renderHome() {
   $('homeW').textContent = data.wins;
   $('homeD').textContent = data.draws;
   $('homeL').textContent = data.losses;
-  $('ratedSub').textContent = 'Rated vs Bot ' + botForRating(data.rating) + ' · pick a time control';
+  $('ratedSub').textContent = 'Rated vs Bot ' + botForRating(data.rating) + ' \u00b7 pick a time control';
   const d = loadDaily();
   $('dailyCard').classList.toggle('hidden', !d);
   if (d) {
-    $('dailyInfo').textContent = 'vs Bot ' + d.botElo + ' · ' + (d.rated ? 'Rated' : 'Practice') + ' · ' + d.tc.label;
+    $('dailyInfo').textContent = 'vs Bot ' + d.botElo + ' \u00b7 ' + (d.rated ? 'Rated' : 'Practice') + ' \u00b7 ' + d.tc.label;
   }
 }
 
@@ -164,10 +164,10 @@ function showModal(html, buttons) {
   $('overlay').classList.remove('hidden');
 }
 
-/* ================= GAME MODES SCREEN ================= */
+/* ===== GAME MODES SCREEN ===== */
 function renderModes() {
   const sel = $('oppSelect');
-  sel.options[0].text = 'Rated · Bot ' + botForRating(data.rating) + ' (matched to your Elo)';
+  sel.options[0].text = 'Rated \u00b7 Bot ' + botForRating(data.rating) + ' (matched to your Elo)';
   const practice = sel.value !== 'rated';
   const body = $('modesBody');
   body.innerHTML = '';
@@ -193,7 +193,7 @@ function renderModes() {
   if (practice) {
     const card = document.createElement('div');
     card.className = 'card';
-    card.innerHTML = '<div style="font-size:1.1rem;font-weight:bold;">♟ No clock</div>' +
+    card.innerHTML = '<div style="font-size:1.1rem;font-weight:bold;">\u265F No clock</div>' +
                      '<div class="label" style="margin-bottom:10px;">Relaxed practice, no timer</div>';
     const row = document.createElement('div');
     row.className = 'row';
@@ -222,7 +222,7 @@ function launch(tc) {
   startGame(rated, botElo, tc);
 }
 
-/* ================= STATISTICS ================= */
+/* ===== STATISTICS ===== */
 function ratingChartSvg() {
   const h = data.history;
   const W = 320, H = 160, padL = 34, padR = 12, padT = 12, padB = 12;
@@ -266,7 +266,7 @@ function tcStatsHtml() {
     if (c[0] === 'early' && !n) return;
     html += '<div class="hitem"><div class="left"><b>' + c[1] + '</b></div>' +
             '<div class="right">' + n + ' game' + (n === 1 ? '' : 's') +
-            '<span>' + r.w + 'W · ' + r.d + 'D · ' + r.l + 'L</span></div></div>';
+            '<span>' + r.w + 'W \u00b7 ' + r.d + 'D \u00b7 ' + r.l + 'L</span></div></div>';
   });
   return html;
 }
@@ -323,14 +323,14 @@ function renderHistory() {
     const date = new Date(g.t).toLocaleDateString();
     const tcTxt = g.tc ? cap(g.tc) + ' ' + g.tcLabel : 'No clock';
     html += '<div class="hitem">' +
-      '<div class="left"><b class="' + cls + '">' + word + '</b><span>vs Bot ' + g.botElo + ' · ' + tcTxt + ' · ' + g.moves + ' moves · ' + date + '</span></div>' +
+      '<div class="left"><b class="' + cls + '">' + word + '</b><span>vs Bot ' + g.botElo + ' \u00b7 ' + tcTxt + ' \u00b7 ' + g.moves + ' moves \u00b7 ' + date + '</span></div>' +
       '<div class="right">' + sign + g.change + '<span>' + g.rating + '</span></div>' +
       '</div>';
   });
   body.innerHTML = html;
 }
 
-/* ================= ENGINE ================= */
+/* ===== ENGINE ===== */
 let worker = null;
 let listeners = [];
 let searchChain = Promise.resolve();
@@ -354,7 +354,7 @@ function send(cmd) { worker.postMessage(cmd); }
 function setEngineText(t) { $('engineHome').textContent = t; }
 
 async function initEngine() {
-  setEngineText('Engine: starting…');
+  setEngineText('Engine: starting\u2026');
   try {
     worker = new Worker('engine.js');
   } catch (e) {
@@ -406,7 +406,6 @@ async function doThink(fen, depth, movetime) {
   return { infos: infos, best: bm.split(' ')[1] };
 }
 
-// Searches run one at a time so an old search never mixes with a new one
 function think(fen, depth, movetime) {
   const p = searchChain.then(() => doThink(fen, depth, movetime));
   searchChain = p.catch(() => {});
@@ -415,7 +414,7 @@ function think(fen, depth, movetime) {
 
 const enginePromise = initEngine();
 
-/* ================= BOT STRENGTH ================= */
+/* ===== BOT STRENGTH ===== */
 function depthForElo(elo) {
   if (elo < 300) return 1;
   if (elo < 700) return 2;
@@ -460,99 +459,4 @@ function playUci(uci) {
   }
 }
 
-function botThinkTime() {
-  const tc = current.tc;
-  if (tc && !tc.daily) {
-    const left = remaining('b');
-    return Math.max(80, Math.min(3000, left / 30 + tc.inc * 0.7));
-  }
-  return 3000;
-}
-
-async function botTurn() {
-  const myId = gameId;
-  busy = true;
-  render();
-  const ok = await enginePromise;
-  if (myId !== gameId) return;
-  if (!ok) { busy = false; render(); return; }
-
-  const elo = current.botElo;
-  const started = Date.now();
-  const result = await think(game.fen(), depthForElo(elo), botThinkTime());
-  if (myId !== gameId) return;
-  const uci = chooseMove(result, elo);
-
-  const minDelay = (current.tc && current.tc.cat === 'bullet') ? 150 : 400;
-  const wait = minDelay - (Date.now() - started);
-  if (wait > 0) await new Promise(res => setTimeout(res, wait));
-  if (myId !== gameId) return;
-
-  playUci(uci);
-  afterMove('b');
-  busy = false;
-  render();
-  if (game.isGameOver()) endFromBoard();
-}
-
-/* ================= CLOCKS ================= */
-function remaining(color) {
-  let ms = clock[color];
-  if (clock.running && !gameOver && game.turn() === color) ms -= Date.now() - clock.turnStart;
-  return Math.max(0, ms);
-}
-
-function afterMove(mover) {
-  const tc = current.tc;
-  if (!tc) return;
-  if (tc.daily) {
-    if (mover === 'b') dailyDeadline = Date.now() + tc.perMove;
-    saveDaily();
-    return;
-  }
-  const now = Date.now();
-  const plies = game.history().length;
-  if (clock.running) clock[mover] = clock[mover] - (now - clock.turnStart) + tc.inc;
-  clock.turnStart = now;
-  clock.running = plies >= 2;
-}
-
-function updateClocks() {
-  const tc = current.tc;
-  if (!tc) return;
-  const top = $('clockTop');
-  const bottom = $('clockBottom');
-  if (tc.daily) {
-    if (gameOver) bottom.textContent = '—';
-    else if (game.turn() === PLAYER) bottom.textContent = fmtDaily(dailyDeadline - Date.now()) + ' left';
-    else bottom.textContent = 'Bot to move';
-    bottom.classList.remove('active', 'low');
-    return;
-  }
-  const rw = remaining('w');
-  const rb = remaining('b');
-  top.textContent = fmtClock(rb);
-  bottom.textContent = fmtClock(rw);
-  const live = clock.running && !gameOver;
-  top.classList.toggle('active', live && game.turn() === 'b');
-  bottom.classList.toggle('active', live && game.turn() === 'w');
-  top.classList.toggle('low', rb < 10000);
-  bottom.classList.toggle('low', rw < 10000);
-}
-
-setInterval(function () {
-  if (gameOver || !current.tc) return;
-  const tc = current.tc;
-  if (tc.daily) {
-    if (game.turn() === PLAYER && Date.now() > dailyDeadline) {
-      finishGame('loss', 'You ran out of time');
-      return;
-    }
-  } else if (clock.running) {
-    if (remaining('w') <= 0) { clock.w = 0; finishGame('loss', 'You ran out of time'); return; }
-    if (remaining('b') <= 0) { clock.b = 0; finishGame('win', 'Bot ran out of time'); return; }
-  }
-  updateClocks();
-}, 100);
-
-/* ================= GAME FL
+// END OF PART 1
