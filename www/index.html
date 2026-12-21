@@ -11,23 +11,47 @@
       background: #262421;
       color: #fff;
       font-family: sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: env(safe-area-inset-top) 8px 16px;
+      padding: env(safe-area-inset-top) 8px 24px;
     }
-    h1 { font-size: 1.3rem; margin: 14px 0 8px; }
-    #status { margin: 6px 0 2px; min-height: 1.4em; color: #81b64c; font-weight: bold; }
-    #engine { font-size: 0.8rem; color: #888; margin-bottom: 8px; min-height: 1.2em; text-align: center; }
-    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .hidden { display: none !important; }
+    .screen { display: flex; flex-direction: column; align-items: center; }
+    h1 { font-size: 1.4rem; margin: 18px 0 10px; }
+    button {
+      background: #81b64c;
+      color: #fff;
+      border: 0;
+      border-radius: 10px;
+      padding: 14px 20px;
+      font-size: 1rem;
+      font-weight: bold;
+    }
+    button.grey { background: #3c3a37; }
+    button.red { background: #b33b3b; }
+    button.big { width: 100%; padding: 18px; font-size: 1.15rem; }
+    button small { display: block; font-weight: normal; opacity: 0.85; margin-top: 2px; }
     select {
       background: #3c3a37;
       color: #fff;
       border: 0;
       border-radius: 8px;
-      padding: 10px 12px;
+      padding: 12px;
       font-size: 1rem;
     }
+
+    /* Home */
+    .panel { width: min(100%, 480px); }
+    .card { background: #312e2b; border-radius: 12px; padding: 18px; margin-bottom: 14px; text-align: center; }
+    .rating { font-size: 3.2rem; font-weight: bold; color: #81b64c; line-height: 1; }
+    .label { color: #999; font-size: 0.85rem; margin-top: 4px; }
+    .record { display: flex; justify-content: space-around; margin-top: 14px; }
+    .record div b { display: block; font-size: 1.3rem; }
+    .row { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 10px; }
+    .row button { flex: 1; }
+    #engineHome { font-size: 0.8rem; color: #888; text-align: center; margin-top: 8px; }
+
+    /* Game */
+    #botName { font-weight: bold; margin: 10px 0 2px; }
+    #status { margin: 4px 0 10px; min-height: 1.4em; color: #81b64c; font-weight: bold; }
     #board {
       width: min(100vw - 16px, 480px);
       aspect-ratio: 1;
@@ -68,68 +92,170 @@
     .w { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; }
     .b { color: #111; text-shadow: 0 0 1px #888; }
     .buttons { display: flex; gap: 10px; margin-top: 16px; }
-    button {
-      background: #81b64c;
-      color: #fff;
-      border: 0;
-      border-radius: 8px;
-      padding: 12px 20px;
-      font-size: 1rem;
-      font-weight: bold;
-    }
-    button.grey { background: #3c3a37; }
     #moves { margin-top: 14px; width: min(100vw - 16px, 480px); color: #bbb; font-size: 0.95rem; line-height: 1.5; }
+
+    /* Popup */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 10;
+    }
+    #overlay .box { background: #312e2b; border-radius: 14px; padding: 24px; width: min(100%, 360px); text-align: center; }
+    #overlay h2 { margin: 0 0 6px; font-size: 1.6rem; }
+    #overlay p { color: #bbb; margin: 6px 0; }
+    #overlay .delta { font-size: 1.2rem; font-weight: bold; margin: 12px 0; }
+    #overlay .btns { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+    .pos { color: #81b64c; }
+    .neg { color: #ff6b6b; }
   </style>
 </head>
 <body>
-  <h1>♟ Chess Elo</h1>
-  <div class="row">
-    <label for="elo">Bot Elo:</label>
-    <select id="elo">
-      <option value="100">100</option>
-      <option value="200">200</option>
-      <option value="400">400</option>
-      <option value="600">600</option>
-      <option value="800" selected>800</option>
-      <option value="1000">1000</option>
-      <option value="1200">1200</option>
-      <option value="1500">1500</option>
-      <option value="1800">1800</option>
-      <option value="2000">2000+</option>
-    </select>
+
+  <!-- HOME SCREEN -->
+  <div id="home" class="screen">
+    <h1>♟ Chess Elo</h1>
+    <div class="panel">
+      <div class="card">
+        <div class="rating" id="homeRating">100</div>
+        <div class="label">Your rating &nbsp;·&nbsp; Peak <span id="homePeak">100</span></div>
+        <div class="record">
+          <div><b id="homeW">0</b><span class="label">Wins</span></div>
+          <div><b id="homeD">0</b><span class="label">Draws</span></div>
+          <div><b id="homeL">0</b><span class="label">Losses</span></div>
+        </div>
+      </div>
+
+      <button id="playRated" class="big">Play rated game<small id="ratedSub">vs Bot 100</small></button>
+
+      <div class="card" style="margin-top:14px;">
+        <div class="label" style="margin:0 0 10px;">Practice (unrated, undo allowed)</div>
+        <div class="row">
+          <select id="practiceElo">
+            <option value="100">Bot 100</option>
+            <option value="200">Bot 200</option>
+            <option value="400">Bot 400</option>
+            <option value="600">Bot 600</option>
+            <option value="800" selected>Bot 800</option>
+            <option value="1000">Bot 1000</option>
+            <option value="1200">Bot 1200</option>
+            <option value="1500">Bot 1500</option>
+            <option value="1800">Bot 1800</option>
+            <option value="2000">Bot 2000+</option>
+          </select>
+          <button id="playPractice" class="grey">Practice</button>
+        </div>
+      </div>
+      <div id="engineHome">Engine: loading…</div>
+    </div>
   </div>
-  <div id="status"></div>
-  <div id="engine">Engine: loading…</div>
-  <div id="board"></div>
-  <div class="buttons">
-    <button id="undo" class="grey">Undo</button>
-    <button id="reset">New game</button>
+
+  <!-- GAME SCREEN -->
+  <div id="gameScreen" class="screen hidden">
+    <div id="botName"></div>
+    <div id="status"></div>
+    <div id="board"></div>
+    <div class="buttons">
+      <button id="undo" class="grey">Undo</button>
+      <button id="resign" class="red">Resign</button>
+      <button id="menu" class="grey">Menu</button>
+    </div>
+    <div id="moves"></div>
   </div>
-  <div id="moves"></div>
+
+  <!-- POPUP -->
+  <div id="overlay" class="hidden"><div class="box" id="overlayBox"></div></div>
 
   <script src="chess.bundle.js"></script>
   <script>
-    const game = new ChessLib.Chess();
-    const boardEl = document.getElementById('board');
-    const statusEl = document.getElementById('status');
-    const engineEl = document.getElementById('engine');
-    const movesEl = document.getElementById('moves');
-    const eloEl = document.getElementById('elo');
+    /* ================= SAVED DATA ================= */
+    const KEY = 'chessElo.v1';
+    const BOT_LEVELS = [100, 200, 400, 600, 800, 1000, 1200, 1500, 1800, 2000];
+
+    function defaultData() {
+      return { rating: 100, peak: 100, wins: 0, losses: 0, draws: 0, history: [] };
+    }
+    function loadData() {
+      try {
+        const s = localStorage.getItem(KEY);
+        if (s) return Object.assign(defaultData(), JSON.parse(s));
+      } catch (e) {}
+      return defaultData();
+    }
+    function saveData() {
+      try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+    }
+    let data = loadData();
+
+    function botForRating(r) {
+      let best = BOT_LEVELS[0];
+      for (const lvl of BOT_LEVELS) {
+        if (Math.abs(lvl - r) < Math.abs(best - r)) best = lvl;
+      }
+      return best;
+    }
+
+    /* ================= ELEMENTS ================= */
+    const $ = id => document.getElementById(id);
+    const boardEl = $('board');
+    const statusEl = $('status');
+    const movesEl = $('moves');
     const GLYPH = { k: '\u265A\uFE0E', q: '\u265B\uFE0E', r: '\u265C\uFE0E', b: '\u265D\uFE0E', n: '\u265E\uFE0E', p: '\u265F\uFE0E' };
     const FILES = 'abcdefgh';
 
+    const game = new ChessLib.Chess();
+    const PLAYER = 'w';
     let selected = null;
     let legal = [];
-    let busy = false;          // true while the bot is thinking
-    const PLAYER = 'w';        // you are White
+    let busy = false;
+    let gameOver = true;
+    let gameId = 0;
+    let current = { rated: false, botElo: 800 };
 
-    /* ---------------- ENGINE (Stockfish in a Web Worker) ---------------- */
+    /* ================= SCREENS ================= */
+    function show(name) {
+      $('home').classList.toggle('hidden', name !== 'home');
+      $('gameScreen').classList.toggle('hidden', name !== 'game');
+    }
+
+    function renderHome() {
+      $('homeRating').textContent = data.rating;
+      $('homePeak').textContent = data.peak;
+      $('homeW').textContent = data.wins;
+      $('homeD').textContent = data.draws;
+      $('homeL').textContent = data.losses;
+      $('ratedSub').textContent = 'vs Bot ' + botForRating(data.rating);
+    }
+
+    function showModal(html, buttons) {
+      const box = $('overlayBox');
+      box.innerHTML = html;
+      const wrap = document.createElement('div');
+      wrap.className = 'btns';
+      buttons.forEach(b => {
+        const btn = document.createElement('button');
+        btn.textContent = b.label;
+        if (b.cls) btn.className = b.cls;
+        btn.addEventListener('click', () => {
+          $('overlay').classList.add('hidden');
+          if (b.fn) b.fn();
+        });
+        wrap.appendChild(btn);
+      });
+      box.appendChild(wrap);
+      $('overlay').classList.remove('hidden');
+    }
+
+    /* ================= ENGINE ================= */
     let worker = null;
     let listeners = [];
+    let searchChain = Promise.resolve();
 
-    function onLine(line) {
-      listeners.slice().forEach(f => f(line));
-    }
+    function onLine(line) { listeners.slice().forEach(f => f(line)); }
 
     function waitFor(prefix) {
       return new Promise(resolve => {
@@ -143,49 +269,43 @@
       });
     }
 
-    function send(cmd) {
-      worker.postMessage(cmd);
-    }
+    function send(cmd) { worker.postMessage(cmd); }
+
+    function setEngineText(t) { $('engineHome').textContent = t; }
 
     async function initEngine() {
       try {
         worker = new Worker('engine.js');
       } catch (e) {
-        engineEl.textContent = 'Engine failed to start: ' + e.message;
+        setEngineText('Engine failed to start: ' + e.message);
         return false;
       }
-      worker.onerror = e => {
-        engineEl.textContent = 'Engine error: ' + (e.message || 'could not load engine.js');
-      };
+      worker.onerror = e => setEngineText('Engine error: ' + (e.message || 'could not load engine.js'));
       worker.onmessage = e => {
         const line = typeof e.data === 'string' ? e.data : '';
         if (line) onLine(line);
       };
-
       const timeout = ms => new Promise(res => setTimeout(() => res('timeout'), ms));
 
       const p1 = waitFor('uciok');
       send('uci');
-      const r1 = await Promise.race([p1, timeout(20000)]);
-      if (r1 === 'timeout') {
-        engineEl.textContent = 'Engine did not respond (timeout).';
+      if ((await Promise.race([p1, timeout(20000)])) === 'timeout') {
+        setEngineText('Engine did not respond (timeout).');
         return false;
       }
       send('setoption name MultiPV value 6');
       const p2 = waitFor('readyok');
       send('isready');
-      const r2 = await Promise.race([p2, timeout(20000)]);
-      if (r2 === 'timeout') {
-        engineEl.textContent = 'Engine did not become ready (timeout).';
+      if ((await Promise.race([p2, timeout(20000)])) === 'timeout') {
+        setEngineText('Engine did not become ready (timeout).');
         return false;
       }
-      engineEl.textContent = 'Engine: Stockfish ready (offline)';
+      setEngineText('Engine: Stockfish ready (offline)');
       return true;
     }
-
     const enginePromise = initEngine();
 
-    async function think(fen, depth) {
+    async function doThink(fen, depth) {
       const infos = {};
       const collector = line => {
         if (!line.startsWith('info') || line.indexOf(' pv ') < 0) return;
@@ -195,9 +315,7 @@
         const k = m[2];
         let score = parseInt(m[4], 10);
         if (m[3] === 'mate') score = (score > 0 ? 1 : -1) * (10000 - Math.abs(score));
-        if (!infos[k] || d >= infos[k].depth) {
-          infos[k] = { depth: d, score: score, move: m[5] };
-        }
+        if (!infos[k] || d >= infos[k].depth) infos[k] = { depth: d, score: score, move: m[5] };
       };
       listeners.push(collector);
       send('position fen ' + fen);
@@ -208,7 +326,14 @@
       return { infos: infos, best: bm.split(' ')[1] };
     }
 
-    /* ---------------- BOT STRENGTH ---------------- */
+    // Searches run one at a time so an old search never mixes with a new one
+    function think(fen, depth) {
+      const p = searchChain.then(() => doThink(fen, depth));
+      searchChain = p.catch(() => {});
+      return p;
+    }
+
+    /* ================= BOT STRENGTH ================= */
     function depthForElo(elo) {
       if (elo < 300) return 1;
       if (elo < 700) return 2;
@@ -217,34 +342,25 @@
       if (elo < 1900) return 6;
       return 9;
     }
+    function randomChanceForElo(elo) { return elo < 600 ? (600 - elo) / 1500 : 0; }
+    function temperatureForElo(elo) { return Math.max(5, 600 * Math.exp(-elo / 500)); }
 
-    function randomChanceForElo(elo) {
-      return elo < 600 ? (600 - elo) / 1500 : 0;
-    }
-
-    function temperatureForElo(elo) {
-      return Math.max(5, 600 * Math.exp(-elo / 500));
-    }
-
-    function randomLegalMove() {
+    function randomLegalUci() {
       const ms = game.moves({ verbose: true });
       const m = ms[Math.floor(Math.random() * ms.length)];
       return m.from + m.to + (m.promotion || '');
     }
 
     function chooseMove(result, elo) {
-      if (Math.random() < randomChanceForElo(elo)) return randomLegalMove();
-
+      if (Math.random() < randomChanceForElo(elo)) return randomLegalUci();
       const cands = Object.values(result.infos);
       if (!cands.length) return result.best;
-
       const clamp = s => Math.max(-800, Math.min(800, s));
       const scores = cands.map(c => clamp(c.score));
       const top = Math.max.apply(null, scores);
       const T = temperatureForElo(elo);
       const weights = scores.map(s => Math.exp(-(top - s) / T));
       const total = weights.reduce((a, b) => a + b, 0);
-
       let r = Math.random() * total;
       for (let i = 0; i < cands.length; i++) {
         r -= weights[i];
@@ -253,33 +369,126 @@
       return cands[0].move;
     }
 
+    function playUci(uci) {
+      try {
+        game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined });
+      } catch (e) {
+        const u = randomLegalUci();
+        game.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.length > 4 ? u[4] : undefined });
+      }
+    }
+
     async function botTurn() {
+      const myId = gameId;
       busy = true;
       render();
       const ok = await enginePromise;
-      if (!ok) {
-        busy = false;
-        render();
-        return;
-      }
-      const elo = parseInt(eloEl.value, 10);
+      if (myId !== gameId) return;
+      if (!ok) { busy = false; render(); return; }
+
+      const elo = current.botElo;
       const started = Date.now();
       const result = await think(game.fen(), depthForElo(elo));
+      if (myId !== gameId) return;
       const uci = chooseMove(result, elo);
 
       const wait = 400 - (Date.now() - started);
       if (wait > 0) await new Promise(res => setTimeout(res, wait));
+      if (myId !== gameId) return;
 
-      game.move({
-        from: uci.slice(0, 2),
-        to: uci.slice(2, 4),
-        promotion: uci.length > 4 ? uci[4] : undefined
-      });
+      playUci(uci);
       busy = false;
+      render();
+      if (game.isGameOver()) endFromBoard();
+    }
+
+    /* ================= GAME FLOW ================= */
+    function startGame(rated, botElo) {
+      gameId++;
+      game.reset();
+      selected = null;
+      legal = [];
+      busy = false;
+      gameOver = false;
+      current = { rated: rated, botElo: botElo };
+      searchChain = searchChain.then(async () => {
+        if (await enginePromise) send('ucinewgame');
+      }).catch(() => {});
+      $('botName').textContent = 'Bot ' + botElo + (rated ? '  ·  Rated' : '  ·  Practice');
+      $('undo').classList.toggle('hidden', rated);
+      show('game');
       render();
     }
 
-    /* ---------------- BOARD ---------------- */
+    function endFromBoard() {
+      if (game.isCheckmate()) {
+        finishGame(game.turn() === PLAYER ? 'loss' : 'win', 'Checkmate');
+      } else if (game.isStalemate()) {
+        finishGame('draw', 'Stalemate');
+      } else if (game.isThreefoldRepetition()) {
+        finishGame('draw', 'Threefold repetition');
+      } else if (game.isInsufficientMaterial()) {
+        finishGame('draw', 'Not enough material');
+      } else {
+        finishGame('draw', 'Draw (50-move rule)');
+      }
+    }
+
+    function ratingChange(outcome) {
+      if (outcome === 'win') return 8 + Math.floor(Math.random() * 3);
+      if (outcome === 'loss') return -(8 + Math.floor(Math.random() * 3));
+      if (current.botElo > data.rating + 50) return 1;
+      if (current.botElo < data.rating - 50) return -1;
+      return 0;
+    }
+
+    function finishGame(outcome, reason) {
+      if (gameOver) return;
+      gameOver = true;
+      busy = false;
+      gameId++;
+
+      const before = data.rating;
+      let change = 0;
+      if (current.rated) {
+        data.rating = Math.max(100, before + ratingChange(outcome));
+        change = data.rating - before;
+        if (data.rating > data.peak) data.peak = data.rating;
+        if (outcome === 'win') data.wins++;
+        else if (outcome === 'loss') data.losses++;
+        else data.draws++;
+        data.history.push({
+          t: Date.now(),
+          result: outcome,
+          botElo: current.botElo,
+          change: change,
+          rating: data.rating,
+          moves: game.history().length
+        });
+        if (data.history.length > 500) data.history.shift();
+        saveData();
+      }
+      render();
+
+      const title = outcome === 'win' ? 'You won!' : outcome === 'loss' ? 'You lost' : 'Draw';
+      let html = '<h2>' + title + '</h2><p>' + reason + '</p>';
+      if (current.rated) {
+        const cls = change > 0 ? 'pos' : change < 0 ? 'neg' : '';
+        html += '<div class="delta">Rating: ' + before + ' → ' + data.rating +
+                ' <span class="' + cls + '">(' + (change > 0 ? '+' : '') + change + ')</span></div>';
+      } else {
+        html += '<p>Practice game – rating unchanged.</p>';
+      }
+      const again = current.rated
+        ? { label: 'Play again', fn: () => { renderHome(); startGame(true, botForRating(data.rating)); } }
+        : { label: 'Play again', fn: () => startGame(false, current.botElo) };
+      showModal(html, [
+        again,
+        { label: 'Home', cls: 'grey', fn: () => { renderHome(); show('home'); } }
+      ]);
+    }
+
+    /* ================= BOARD ================= */
     function findKing(color) {
       const rows = game.board();
       for (let r = 0; r < 8; r++)
@@ -313,14 +522,12 @@
             el.classList.add('dot');
             if (piece || target.flags.includes('e')) el.classList.add('cap');
           }
-
           if (piece) {
             const span = document.createElement('span');
             span.className = piece.color;
             span.textContent = GLYPH[piece.type];
             el.appendChild(span);
           }
-
           el.addEventListener('click', () => onTap(sqName));
           boardEl.appendChild(el);
         }
@@ -330,7 +537,7 @@
     }
 
     function onTap(sq) {
-      if (busy || game.isGameOver() || game.turn() !== PLAYER) return;
+      if (busy || gameOver || game.turn() !== PLAYER) return;
 
       if (selected) {
         const move = legal.find(m => m.to === sq);
@@ -339,11 +546,11 @@
           selected = null;
           legal = [];
           render();
-          if (!game.isGameOver()) botTurn();
+          if (game.isGameOver()) endFromBoard();
+          else botTurn();
           return;
         }
       }
-
       const piece = game.get(sq);
       if (piece && piece.color === game.turn()) {
         selected = sq;
@@ -356,16 +563,8 @@
     }
 
     function updateStatus() {
-      if (game.isCheckmate()) {
-        statusEl.textContent = 'Checkmate! ' + (game.turn() === 'w' ? 'Black' : 'White') + ' wins.';
-      } else if (game.isStalemate()) {
-        statusEl.textContent = 'Draw by stalemate.';
-      } else if (game.isThreefoldRepetition()) {
-        statusEl.textContent = 'Draw by repetition.';
-      } else if (game.isInsufficientMaterial()) {
-        statusEl.textContent = 'Draw: not enough material.';
-      } else if (game.isDraw()) {
-        statusEl.textContent = 'Draw.';
+      if (gameOver) {
+        statusEl.textContent = 'Game over';
       } else if (busy) {
         statusEl.textContent = 'Bot is thinking…';
       } else {
@@ -382,24 +581,5 @@
       movesEl.textContent = out;
     }
 
-    document.getElementById('undo').addEventListener('click', () => {
-      if (busy) return;
-      game.undo();
-      if (game.turn() !== PLAYER) game.undo();
-      selected = null;
-      legal = [];
-      render();
-    });
-
-    document.getElementById('reset').addEventListener('click', () => {
-      if (busy) return;
-      game.reset();
-      selected = null;
-      legal = [];
-      render();
-    });
-
-    render();
-  </script>
-</body>
-</html>
+    /* ================= BUTTONS ================= */
+    $(
