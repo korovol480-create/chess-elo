@@ -35,6 +35,33 @@ async function botTurn() {
   if (game.isGameOver()) endFromBoard();
 }
 
+/* ===== DRAW OFFER ===== */
+async function offerDraw() {
+  if (busy || gameOver || game.turn() !== PLAYER) return;
+  if (game.history().length < 20) {
+    showModal('<h2>Draw declined</h2><p>The bot wants to play on. Try again after move 10.</p>', [{ label: 'OK' }]);
+    return;
+  }
+  const myId = gameId;
+  busy = true;
+  render();
+  const ok = await enginePromise;
+  if (myId !== gameId) return;
+  if (!ok) { busy = false; render(); return; }
+  const result = await think(game.fen(), 8, 800);
+  if (myId !== gameId) return;
+  busy = false;
+  render();
+  const first = result.infos['1'];
+  const botScore = first ? -first.score : 0;
+  const accept = botScore <= 30 || (current.botElo < 600 && Math.random() < 0.4);
+  if (accept) {
+    finishGame('draw', 'Draw agreed');
+  } else {
+    showModal('<h2>Draw declined</h2><p>The bot thinks it is doing fine. Play on!</p>', [{ label: 'OK' }]);
+  }
+}
+
 /* ===== CLOCKS ===== */
 function remaining(color) {
   let ms = clock[color];
@@ -116,6 +143,7 @@ function startGame(rated, botElo, tc) {
   legal = [];
   busy = false;
   gameOver = false;
+  lastAnimLen = 0;
   current = { rated: rated, botElo: botElo, tc: tc || null };
   clock = { w: 0, b: 0, turnStart: Date.now(), running: false };
   if (tc && !tc.daily) { clock.w = tc.base; clock.b = tc.base; }
@@ -139,6 +167,7 @@ function resumeDaily() {
   legal = [];
   busy = false;
   gameOver = false;
+  lastAnimLen = game.history().length;
   current = { rated: d.rated, botElo: d.botElo, tc: d.tc };
   dailyDeadline = d.deadline;
   setupGameUi();
@@ -242,6 +271,8 @@ function render() {
   const hist = game.history({ verbose: true });
   const last = hist.length ? hist[hist.length - 1] : null;
   const kingInCheck = game.inCheck() ? findKing(game.turn()) : null;
+  const animate = hist.length !== lastAnimLen;
+  lastAnimLen = hist.length;
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
@@ -251,17 +282,18 @@ function render() {
       el.className = 'sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
 
       if (last && (sqName === last.from || sqName === last.to)) el.classList.add('last');
-      if (sqName === kingInCheck) el.classList.add('check');
       if (sqName === selected) el.classList.add('sel');
+      if (sqName === kingInCheck) el.classList.add('check');
 
       const target = legal.find(m => m.to === sqName);
-      if (target) {
+      if (target && settings.dots) {
         el.classList.add('dot');
         if (piece || target.flags.includes('e')) el.classList.add('cap');
       }
       if (piece) {
         const span = document.createElement('span');
         span.className = piece.color;
+        if (animate && last && sqName === last.to) span.classList.add('pop');
         span.textContent = GLYPH[piece.type];
         el.appendChild(span);
       }
@@ -274,19 +306,40 @@ function render() {
   updateClocks();
 }
 
+function makeMove(from, to, promo) {
+  game.move({ from: from, to: to, promotion: promo });
+  afterMove('w');
+  selected = null;
+  legal = [];
+  render();
+  if (game.isGameOver()) endFromBoard();
+  else botTurn();
+}
+
+function askPromotion(from, to) {
+  const opts = [
+    ['q', '\u265B\uFE0E Queen'],
+    ['r', '\u265C\uFE0E Rook'],
+    ['b', '\u265D\uFE0E Bishop'],
+    ['n', '\u265E\uFE0E Knight']
+  ];
+  const btns = opts.map(o => ({ label: o[1], fn: () => makeMove(from, to, o[0]) }));
+  btns.push({ label: 'Cancel', cls: 'grey' });
+  showModal('<h2>Promote pawn</h2><p>Choose a piece</p>', btns);
+}
+
 function onTap(sq) {
   if (busy || gameOver || game.turn() !== PLAYER) return;
 
   if (selected) {
     const move = legal.find(m => m.to === sq);
     if (move) {
-      game.move({ from: selected, to: sq, promotion: 'q' });
-      afterMove('w');
-      selected = null;
-      legal = [];
-      render();
-      if (game.isGameOver()) endFromBoard();
-      else botTurn();
+      const isPromo = move.flags.indexOf('p') >= 0;
+      if (isPromo && !settings.autoQueen) {
+        askPromotion(selected, sq);
+      } else {
+        makeMove(selected, sq, 'q');
+      }
       return;
     }
   }
@@ -326,9 +379,12 @@ $('oppSelect').addEventListener('change', renderModes);
 $('resumeDaily').addEventListener('click', resumeDaily);
 $('openStats').addEventListener('click', () => { renderStats(); show('stats'); });
 $('openHistory').addEventListener('click', () => { renderHistory(); show('history'); });
+$('openSettings').addEventListener('click', () => { syncSettingsUi(); show('settings'); });
 document.querySelectorAll('.backBtn').forEach(b => {
   b.addEventListener('click', () => { renderHome(); show('home'); });
 });
+
+$('drawBtn').addEventListener('click', offerDraw);
 
 $('undo').addEventListener('click', () => {
   if (busy || gameOver) return;
