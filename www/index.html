@@ -5,11 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Chess Elo</title>
   <style>
+    :root {
+      --bg: #262421;
+      --text: #ffffff;
+      --card: #312e2b;
+      --btn2: #3c3a37;
+      --muted: #999999;
+      --sq-light: #eeeed2;
+      --sq-dark: #769656;
+    }
+    body.light {
+      --bg: #f0efe9;
+      --text: #262421;
+      --card: #ffffff;
+      --btn2: #dddbd3;
+      --muted: #6b6b6b;
+    }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      background: #262421;
-      color: #fff;
+      background: var(--bg);
+      color: var(--text);
       font-family: sans-serif;
       padding: env(safe-area-inset-top) 8px 24px;
     }
@@ -25,13 +41,13 @@
       font-size: 1rem;
       font-weight: bold;
     }
-    button.grey { background: #3c3a37; }
-    button.red { background: #b33b3b; }
-    button.big { width: 100%; padding: 18px; font-size: 1.15rem; }
+    button.grey { background: var(--btn2); color: var(--text); }
+    button.red { background: #b33b3b; color: #fff; }
+    button.big { width: 100%; padding: 18px; font-size: 1.15rem; color: #fff; }
     button small { display: block; font-weight: normal; opacity: 0.85; margin-top: 2px; }
     select {
-      background: #3c3a37;
-      color: #fff;
+      background: var(--btn2);
+      color: var(--text);
       border: 0;
       border-radius: 8px;
       padding: 12px;
@@ -39,37 +55,51 @@
     }
 
     .panel { width: min(100%, 480px); }
-    .card { background: #312e2b; border-radius: 12px; padding: 18px; margin-bottom: 14px; text-align: center; }
+    .card { background: var(--card); border-radius: 12px; padding: 18px; margin-bottom: 14px; text-align: center; }
     .rating { font-size: 3.2rem; font-weight: bold; color: #81b64c; line-height: 1; }
-    .label { color: #999; font-size: 0.85rem; margin-top: 4px; }
+    .label { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
     .record { display: flex; justify-content: space-around; margin-top: 14px; }
     .record div b { display: block; font-size: 1.3rem; }
     .row { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 10px; }
     .row button { flex: 1; }
-    #engineHome { font-size: 0.8rem; color: #888; text-align: center; margin-top: 8px; }
+    #engineHome { font-size: 0.8rem; color: var(--muted); text-align: center; margin-top: 8px; }
 
     .topbar { display: flex; align-items: center; gap: 12px; width: min(100%, 480px); margin: 14px 0 6px; }
     .topbar h1 { margin: 0; font-size: 1.3rem; }
     .topbar button { padding: 10px 16px; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-    .grid .cell { background: #312e2b; border-radius: 12px; padding: 14px 8px; text-align: center; }
+    .grid .cell { background: var(--card); border-radius: 12px; padding: 14px 8px; text-align: center; }
     .grid .cell b { display: block; font-size: 1.5rem; }
-    .chartwrap { background: #312e2b; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+    .chartwrap { background: var(--card); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
     .chartwrap svg { width: 100%; height: auto; display: block; }
-    .empty { color: #999; text-align: center; padding: 24px 8px; }
+    .empty { color: var(--muted); text-align: center; padding: 24px 8px; }
     .hitem {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: #312e2b;
+      background: var(--card);
       border-radius: 10px;
       padding: 12px 14px;
       margin-bottom: 8px;
     }
     .hitem .left b { display: block; font-size: 1rem; }
-    .hitem .left span { color: #999; font-size: 0.8rem; }
+    .hitem .left span { color: var(--muted); font-size: 0.8rem; }
     .hitem .right { text-align: right; font-weight: bold; }
-    .hitem .right span { display: block; color: #999; font-size: 0.8rem; font-weight: normal; }
+    .hitem .right span { display: block; color: var(--muted); font-size: 0.8rem; font-weight: normal; }
+
+    /* Settings */
+    .srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0; text-align: left; }
+    .srow span { font-weight: bold; }
+    #preview {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      width: min(60vw, 240px);
+      aspect-ratio: 2 / 1;
+      margin: 0 auto 8px;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    #preview .sq { font-size: min(9vw, 40px); }
 
     /* Game */
     #botName { font-weight: bold; margin: 10px 0 2px; }
@@ -84,7 +114,7 @@
     }
     .clock {
       font-variant-numeric: tabular-nums;
-      background: #312e2b;
+      background: var(--card);
       padding: 6px 12px;
       border-radius: 6px;
       font-size: 1.3rem;
@@ -92,8 +122,8 @@
       min-width: 90px;
       text-align: center;
     }
-    .clock.active { background: #4b7399; }
-    .clock.low { background: #b33b3b; }
+    .clock.active { background: #4b7399; color: #fff; }
+    .clock.low { background: #b33b3b; color: #fff; }
     #board {
       width: min(100vw - 16px, 480px);
       aspect-ratio: 1;
@@ -112,11 +142,11 @@
       line-height: 1;
       user-select: none;
     }
-    .light { background: #eeeed2; }
-    .dark { background: #769656; }
-    .last { background: #f6f669 !important; }
-    .sel { background: #bbcb2b !important; }
-    .check { background: #ff6b6b !important; }
+    .light { background-color: var(--sq-light); }
+    .dark { background-color: var(--sq-dark); }
+    .last { background-image: linear-gradient(rgba(255, 235, 59, 0.5), rgba(255, 235, 59, 0.5)); }
+    .sel { background-image: linear-gradient(rgba(120, 200, 40, 0.6), rgba(120, 200, 40, 0.6)); }
+    .check { background-image: linear-gradient(rgba(255, 50, 50, 0.75), rgba(255, 50, 50, 0.75)); }
     .dot::after {
       content: "";
       position: absolute;
@@ -133,8 +163,20 @@
     }
     .w { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; }
     .b { color: #111; text-shadow: 0 0 1px #888; }
-    .buttons { display: flex; gap: 10px; margin-top: 16px; }
-    #moves { margin-top: 14px; width: min(100vw - 16px, 480px); color: #bbb; font-size: 0.95rem; line-height: 1.5; }
+    body[data-pieces="bold"] .sq { font-size: min(11.6vw, 56px); }
+    body[data-pieces="bold"] .w { color: #fff; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 0 0 4px #000; }
+    body[data-pieces="bold"] .b { color: #000; text-shadow: 0 0 2px #fff, 0 0 1px #fff; }
+    body[data-pieces="soft"] .w { color: #fff7e0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); }
+    body[data-pieces="soft"] .b { color: #3a2a1c; text-shadow: 0 1px 1px rgba(255, 255, 255, 0.35); }
+    #preview .sq { font-size: min(9vw, 40px); }
+    .pop { animation: pop 0.18s ease-out; }
+    @keyframes pop {
+      from { transform: scale(0.6); opacity: 0.5; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+    .buttons button { padding: 12px 14px; font-size: 0.95rem; }
+    #moves { margin-top: 14px; width: min(100vw - 16px, 480px); color: var(--muted); font-size: 0.95rem; line-height: 1.5; }
 
     #overlay {
       position: fixed;
@@ -146,9 +188,9 @@
       padding: 20px;
       z-index: 10;
     }
-    #overlay .box { background: #312e2b; border-radius: 14px; padding: 24px; width: min(100%, 360px); text-align: center; }
+    #overlay .box { background: var(--card); color: var(--text); border-radius: 14px; padding: 24px; width: min(100%, 360px); text-align: center; }
     #overlay h2 { margin: 0 0 6px; font-size: 1.6rem; }
-    #overlay p { color: #bbb; margin: 6px 0; }
+    #overlay p { color: var(--muted); margin: 6px 0; }
     #overlay .delta { font-size: 1.2rem; font-weight: bold; margin: 12px 0; }
     #overlay .btns { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
     .pos { color: #81b64c; }
@@ -192,9 +234,12 @@
 
       <button id="openModes" class="big">Play<small id="ratedSub">Choose a game mode</small></button>
 
-      <div class="row" style="margin: 14px 0;">
+      <div class="row" style="margin: 14px 0 0;">
         <button id="openStats" class="grey">Statistics</button>
         <button id="openHistory" class="grey">Game history</button>
+      </div>
+      <div class="row" style="margin: 10px 0 14px;">
+        <button id="openSettings" class="grey">Settings</button>
       </div>
       <div id="engineHome">Script not started yet…</div>
     </div>
@@ -245,6 +290,25 @@
     <div class="panel" id="historyBody"></div>
   </div>
 
+  <!-- SETTINGS -->
+  <div id="settingsScreen" class="screen hidden">
+    <div class="topbar">
+      <button class="grey backBtn">← Back</button>
+      <h1>Settings</h1>
+    </div>
+    <div class="panel">
+      <div class="card">
+        <div id="preview"></div>
+        <div class="srow"><span>Appearance</span><select id="setMode"></select></div>
+        <div class="srow"><span>Board</span><select id="setBoard"></select></div>
+        <div class="srow"><span>Pieces</span><select id="setPieces"></select></div>
+        <div class="srow"><span>Legal move dots</span><select id="setDots"></select></div>
+        <div class="srow"><span>Promotion</span><select id="setAuto"></select></div>
+      </div>
+      <div class="label" style="text-align:center;">Chess Elo v0.8 · all settings save automatically</div>
+    </div>
+  </div>
+
   <!-- GAME -->
   <div id="gameScreen" class="screen hidden">
     <div id="botName"></div>
@@ -254,6 +318,7 @@
     <div class="clockrow"><span id="nameBottom"></span><span id="clockBottom" class="clock"></span></div>
     <div class="buttons">
       <button id="undo" class="grey">Undo</button>
+      <button id="drawBtn" class="grey">Draw</button>
       <button id="resign" class="red">Resign</button>
       <button id="menu" class="grey">Menu</button>
     </div>
@@ -262,7 +327,7 @@
 
   <div id="overlay" class="hidden"><div class="box" id="overlayBox"></div></div>
 
-    <script src="chess.bundle.js"></script>
+  <script src="chess.bundle.js"></script>
   <script src="app.js"></script>
   <script src="app2.js"></script>
 </body>
